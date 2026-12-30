@@ -5,8 +5,10 @@ import { t, d } from './lang.js';
 /** Rank 1 is the strongest, like a most-wanted list. ORDER is the way up: the last on the list is the first boss. */
 export const RANK = ['chatgpt', 'claude', 'gemini', 'muse', 'grok', 'kimi', 'deepseek', 'glm', 'qwen'], ORDER = [...RANK].reverse();
 export const rankOf = id => RANK.indexOf(id) + 1;
-export const NORMAL = [400, 550, 700, 850, 1000, 1150, 1300, 1400, 1500], HARDCORE = [1600, 1775, 1950, 2125, 2300, 2475, 2650, 2825, 3000];
-export const eloOf = (id, hard = false) => (hard ? HARDCORE : NORMAL)[ORDER.indexOf(id)];
+const CLIMB = [400, 550, 700, 850, 1000, 1150, 1300, 1400, 1500]; // the bosses of the story
+/** Free play: easy, normal, hard. tier = 0, 1, 2 */
+export const TIERS = [[100, 150, 200, 250, 300, 350, 400, 450, 500], [600, 700, 800, 900, 1000, 1125, 1250, 1375, 1500], [1600, 1700, 1800, 1900, 2000, 2125, 2250, 2375, 2500]], TOP = 2500;
+export const eloOf = (id, tier = 1) => TIERS[tier][ORDER.indexOf(id)], tierOf = elo => elo > 1500 ? 2 : elo > 500 ? 1 : 0;
 
 // why = what the idea is, in plain words. from = the half-move where the hint starts to show in any game (default: White's last move of the line)
 const line = (name, moves, why, from) => { const l = moves.split(' '); return { kind: 'line', name, line: l, why, from: from ?? (l.length - 1 & ~1) }; };
@@ -23,22 +25,25 @@ const LADDER = [ // easy openings for the first boss, the odd ones at the end
 ];
 // a quest is a game against one of the boss's crew, the small models of the same house. The boss himself only sits down for the duel
 export const CREW = { qwen: ['Qwen Turbo', 'Qwen Coder', 'Qwen Math'], glm: ['GLM Edge', 'GLM Flash', 'GLM Air'], deepseek: ['DeepSeek Lite', 'DeepSeek Coder', 'DeepSeek Math'], kimi: ['Moonlight', 'Kimi Linear', 'Kimi Dev'], grok: ['Grok Mini', 'Grok Code', 'Grok Fast'], muse: ['Llama', 'Llama Scout', 'Llama Maverick'], gemini: ['Gemma', 'Flash Lite', 'Flash'], claude: ['Haiku', 'Sonnet', 'Opus'], chatgpt: ['GPT Nano', 'GPT Mini', 'Codex'] };
-// a free game: the lower model of the house on Normal (one of the crew), its frontier model on Hardcore (face number 4)
-export const FRONTIER = { chatgpt: 'GPT Astra', claude: 'Fable', gemini: 'Neon', muse: 'Wonder', grok: 'Grok 4.7', kimi: 'Kimi K3', deepseek: 'V4 Pro', glm: 'GLM 5.4', qwen: 'Qwen4 Max' }, LOWER = { chatgpt: 1, claude: 1, gemini: 2, muse: 0, grok: 2, kimi: 0, deepseek: 0, glm: 2, qwen: 0 };
-export const modelOf = (id, hard = false) => `${id}:${hard ? 4 : LOWER[id]}`;
+// free play: the third, second and best model of every house, by the makers' own pages on 31 December 2026 (sources in README). Numbers 5, 6 and 4 are their faces
+export const MODELS = { chatgpt: ['GPT Terra', 'GPT Sol', 'GPT Astra'], claude: ['Sonnet', 'Opus', 'Fable'], gemini: ['Helium', 'Neon', 'Carbon'], muse: ['Ember', 'Spark', 'Wonder'], grok: ['Grok 4.5', 'Grok 4.6', 'Grok 4.7'], kimi: ['K3.2 Flash', 'Kimi K3', 'K3.1 Pro'], deepseek: ['DeepSeek V3.2', 'V4.1 Flash', 'V4 Pro'], glm: ['5.3 Flash', 'GLM 5.3', 'GLM 5.4'], qwen: ['Qwen Flash', 'Qwen Plus', 'Qwen Max'] };
+export const FACES = [5, 6, 4], modelOf = (id, tier = 1) => `${id}:${FACES[tier]}`;
 export const faceOf = (id, quest) => quest === 'boss' || quest === null || quest === undefined ? id : `${id}:${quest}`, houseOf = face => face.split(':')[0];
-export const eloIn = (id, quest) => { const b = eloOf(id), i = ORDER.indexOf(id), under = i ? NORMAL[i - 1] : 300; return quest === 'boss' ? b : Math.round((under + (b - under) * (quest + 1) / 4) / 5) * 5; }; // three steps up to the boss
+export const eloIn = (id, quest) => { const i = ORDER.indexOf(id), b = CLIMB[i], under = i ? CLIMB[i - 1] : 300; return quest === 'boss' ? b : Math.round((under + (b - under) * (quest + 1) / 4) / 5) * 5; }; // three steps up to the boss
 // free mode shows whose model it is in small letters and the model itself in big ones. The introductions are facts: check them when a name changes
 const BRAND = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', muse: 'Muse', grok: 'Grok', kimi: 'Kimi', deepseek: 'DeepSeek', glm: 'GLM', qwen: 'Qwen' };
 /** { house, model } of a name such as "GPT Mini": ChatGPT, Mini */
-export const splitName = (id, name) => ({ house: id === 'muse' && name === 'Llama' ? 'Meta' : BRAND[id], model: name.replace(/^(GPT|Grok|Kimi|DeepSeek|GLM|Qwen) ?/, '') });
+export const splitName = (id, name) => ({ house: BRAND[id], model: name.replace(/^(GPT|Grok|Kimi|DeepSeek|GLM|Qwen) /, '') });
 export const INTRO = {
-  chatgpt: ['Gw Mini, GPT versi kecil dan murah.', 'I am Mini, the small and cheap GPT.'], claude: ['Gw Sonnet, anak tengah di antara Haiku sama Opus.', 'I am Sonnet, the middle child between Haiku and Opus.'], gemini: ['Gw Flash, Gemini versi cepet dan hemat.', 'I am Flash, the quick and thrifty Gemini.'],
-  muse: ['Gw Llama, model terbuka Meta sebelum ada Muse.', 'I am Llama, the open model Meta had before Muse.'], grok: ['Gw Grok Fast, Grok versi ngebut dan murah.', 'I am Grok Fast, the fast and cheap Grok.'], kimi: ['Gw Moonlight, model kecil dari yang bikin Kimi. Gratis diunduh.', 'I am Moonlight, a small open model by the makers of Kimi.'],
-  deepseek: ['Gw Lite, DeepSeek versi mini.', 'I am Lite, the mini DeepSeek.'], glm: ['Gw Air, GLM versi enteng.', 'I am Air, the lightweight GLM.'], qwen: ['Gw Turbo, salah satu Qwen paling murah.', 'I am Turbo, one of the cheapest Qwens.'],
-  'chatgpt:4': ['Gw Astra, model frontier OpenAI.', 'I am Astra, the frontier model of OpenAI.'], 'claude:4': ['Gw Fable, satu tingkat di atas Opus.', 'I am Fable, one step above Opus.'], 'gemini:4': ['Gw Neon, dari keluarga Gemini 4.', 'I am Neon, of the Gemini 4 family.'],
-  'muse:4': ['Gw Wonder, model frontier pertama Meta.', 'I am Wonder, the first frontier model of Meta.'], 'grok:4': ['Gw Grok 4.7, bikinan xAI.', 'I am Grok 4.7, made by xAI.'], 'kimi:4': ['Gw K3, 2,8 triliun parameter, bobotnya kebuka.', 'I am K3, 2.8 trillion parameters, open weights.'],
-  'deepseek:4': ['Gw V4 Pro, kakaknya V4 Flash.', 'I am V4 Pro, big brother of V4 Flash.'], 'glm:4': ['Gw GLM 5.4, andalannya Z.ai.', 'I am GLM 5.4, the flagship of Z.ai.'], 'qwen:4': ['Gw Qwen4 Max, andalannya Alibaba.', 'I am Qwen4 Max, the flagship of Alibaba.'],
+  'chatgpt:5': ['Gw Terra, GPT-6 yang cepet dan irit.', 'I am Terra, the fast and thrifty GPT-6.'], 'claude:5': ['Gw Sonnet, dua tingkat di bawah Fable.', 'I am Sonnet, two steps below Fable.'], 'gemini:5': ['Gw Helium, Gemini yang cepet dan irit.', 'I am Helium, the fast and thrifty Gemini.'],
+  'muse:5': ['Gw Ember, Muse paling kecil dan murah.', 'I am Ember, the smallest and cheapest Muse.'], 'grok:5': ['Gw Grok 4.5, dua versi sebelum 4.7.', 'I am Grok 4.5, two versions before 4.7.'], 'kimi:5': ['Gw K3.2 Flash, Kimi versi cepet dan murah.', 'I am K3.2 Flash, the fast and cheap Kimi.'],
+  'deepseek:5': ['Gw V3.2, generasi sebelum V4.', 'I am V3.2, one generation before V4.'], 'glm:5': ['Gw 5.3 Flash, versi enteng dari GLM 5.3.', 'I am 5.3 Flash, the light version of GLM 5.3.'], 'qwen:5': ['Gw Flash, Qwen versi cepet dan enteng.', 'I am Flash, the fast and light Qwen.'],
+  'chatgpt:6': ['Gw Sol, GPT-6 buat kerjaan sehari-hari.', 'I am Sol, the GPT-6 for everyday work.'], 'claude:6': ['Gw Opus, satu tingkat di bawah Fable.', 'I am Opus, one step below Fable.'], 'gemini:6': ['Gw Neon, satu tingkat di bawah Carbon.', 'I am Neon, one step below Carbon.'],
+  'muse:6': ['Gw Spark, Muse kelas tengah.', 'I am Spark, the Muse in the middle.'], 'grok:6': ['Gw Grok 4.6, satu versi sebelum 4.7.', 'I am Grok 4.6, one version before 4.7.'], 'kimi:6': ['Gw K3, 2,8 triliun parameter, bobotnya kebuka.', 'I am K3, 2.8 trillion parameters, open weights.'],
+  'deepseek:6': ['Gw V4.1 Flash, adeknya V4 Pro.', 'I am V4.1 Flash, little brother of V4 Pro.'], 'glm:6': ['Gw GLM 5.3, satu versi sebelum 5.4.', 'I am GLM 5.3, one version before 5.4.'], 'qwen:6': ['Gw Plus, satu tingkat di bawah Max.', 'I am Plus, one step below Max.'],
+  'chatgpt:4': ['Gw Astra, GPT-6 paling jago.', 'I am Astra, the strongest GPT-6.'], 'claude:4': ['Gw Fable, satu tingkat di atas Opus.', 'I am Fable, one step above Opus.'], 'gemini:4': ['Gw Carbon, Gemini paling jago.', 'I am Carbon, the strongest Gemini.'],
+  'muse:4': ['Gw Wonder, model frontier pertama Meta.', 'I am Wonder, the first frontier model of Meta.'], 'grok:4': ['Gw Grok 4.7, bikinan xAI.', 'I am Grok 4.7, made by xAI.'], 'kimi:4': ['Gw K3.1 Pro, Kimi buat soal yang susah.', 'I am K3.1 Pro, the Kimi for hard problems.'],
+  'deepseek:4': ['Gw V4 Pro, DeepSeek paling gede.', 'I am V4 Pro, the biggest DeepSeek.'], 'glm:4': ['Gw GLM 5.4, andalannya Z.ai.', 'I am GLM 5.4, the flagship of Z.ai.'], 'qwen:4': ['Gw Qwen4 Max, andalannya Alibaba.', 'I am Qwen4 Max, the flagship of Alibaba.'],
 };
 // every boss is harder than the one before, not only by ELO: less taking back, then a clock, then a shorter one
 const UNDOS = [Infinity, Infinity, 8, 6, 5, 4, 3, 2, 1], QUEST_TIME = ['off', 'off', 'off', 'off', 'off', '15|10', '15|10', '10|5', '10|0'], BOSS_TIME = ['off', '15|10', '15|10', '10|5', '10|0', '5|5', '5|5', '5|0', '3|2'];

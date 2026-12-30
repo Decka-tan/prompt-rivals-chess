@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { ORDER, RANK, turnedStory, QUESTS, NORMAL, HARDCORE, check, bookMove, chances, loot, progress, priceOf, demoOf, likes, reason, words } from '../src/story.js';
+import { ORDER, RANK, turnedStory, QUESTS, TIERS, check, bookMove, chances, loot, progress, priceOf, demoOf, likes, reason, words } from '../src/story.js';
 import { BOTS } from '../server/rooms.js';
 
 const play = s => { const c = new Chess(); for (const m of s.split(' ').filter(Boolean)) c.move(m); return c; }, hist = s => play(s).history({ verbose: true });
 test('nine bosses, three quests each, ratings only go up', () => {
   assert.equal(ORDER.length, 9); assert.deepEqual(Object.keys(QUESTS).sort(), [...ORDER].sort()); assert.deepEqual(Object.keys(BOTS).sort(), [...ORDER].sort());
-  for (const l of [NORMAL, HARDCORE]) for (let i = 1; i < 9; i++) assert.ok(l[i] > l[i - 1]); assert.equal(NORMAL.at(-1), 1500); assert.equal(HARDCORE.at(-1), 3000);
+  const all = TIERS.flat(); for (let i = 1; i < 27; i++) assert.ok(all[i] > all[i - 1]); assert.deepEqual([all[0], ...TIERS.map(l => l.at(-1))], [100, 500, 1500, 2500]);
 });
 for (const id of ORDER) for (const q of QUESTS[id].filter(q => q.kind === 'line')) test(`${id}: ${q.name} is legal, is led move by move and ends as done`, () => {
   const c = new Chess(); for (const m of q.line) { const h = c.history({ verbose: true }); assert.equal(bookMove(q, h), m); assert.equal(check(q, h).done, false); assert.equal(c.move(m).san, m); }
@@ -53,14 +53,14 @@ test('every text of the tables has an English side', async () => {
   for (const id of ORDER) for (const q of QUESTS[id]) { need(q.why); if (q.kind !== 'line') need(q.name); }
   const life = read('life.js'), main = read('main.js'), cast = read('cast.js'), cut = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a)));
   strings(cut(life, 'const SAY = {', '\n};')).forEach(need); strings(cut(life, 'const CHAT = [', ';\n')).forEach(need); for (const m of life.matchAll(/say\([^,()]+(?:\([^()]*\))?, '([^']{5,}[ !?][^']*)'/g)) need(m[1]);
-  strings(cut(main, 'const CAUSE = {', '};')).forEach(need); strings(cut(main, 'const LINES = {', '\n};')).forEach(need); strings(cut(main, 'const QUOTE = {', '};')).forEach(need); for (const m of cast.matchAll(/say: \{(.*?)\} \}/g)) strings(m[1]).forEach(need);
+  strings(cut(main, 'const CAUSE = {', '};')).forEach(need); strings(cut(main, 'const LINES = {', '\n};')).forEach(need); for (const k of ['SHY', 'QUOTE', 'BRAG']) strings(cut(main, `const ${k} = {`, '};')).forEach(need); for (const m of cast.matchAll(/say: \{(.*?)\} \}/g)) strings(m[1]).forEach(need);
   assert.deepEqual([...miss], []);
 });
 test('every quest has its own opponent from the crew, each one stronger than the last, up to the boss', async () => {
-  const { CREW, eloIn, faceOf, houseOf, eloOf } = await import('../src/story.js'), { levelFor } = await import('../src/levels.js'); let was = 300;
-  for (const id of ORDER) { assert.equal(new Set(CREW[id]).size, 3); for (const q of [0, 1, 2, 'boss']) { const e = eloIn(id, q); assert.ok(e > was, `${id} ${q} ${e}`); was = e; assert.equal(houseOf(faceOf(id, q)), id); } assert.equal(eloIn(id, 'boss'), eloOf(id)); }
+  const { CREW, eloIn, faceOf, houseOf } = await import('../src/story.js'), { levelFor } = await import('../src/levels.js'); let was = 300;
+  for (const id of ORDER) { assert.equal(new Set(CREW[id]).size, 3); for (const q of [0, 1, 2, 'boss']) { const e = eloIn(id, q); assert.ok(e > was, `${id} ${q} ${e}`); was = e; assert.equal(houseOf(faceOf(id, q)), id); } } assert.equal(eloIn('chatgpt', 'boss'), 1500);
   assert.equal(faceOf('qwen', 1), 'qwen:1'); assert.equal(faceOf('qwen', 'boss'), 'qwen'); assert.equal(faceOf('qwen', null), 'qwen');
-  let l = levelFor(300); for (let e = 310; e <= 1000; e += 10) { const n = levelFor(e); assert.ok(n.noise <= l.noise && n.slip <= l.slip, `level ${e}`); l = n; } assert.ok(levelFor(1300).depth === 2 && levelFor(1310).depth === 2);
+  let l = levelFor(100); for (let e = 110; e <= 1000; e += 10) { const n = levelFor(e); assert.ok(n.noise <= l.noise && n.slip <= l.slip, `level ${e}`); l = n; } assert.ok(levelFor(1300).depth === 2 && levelFor(1310).depth === 2);
 });
 test('every boss is stricter than the one before: fewer undos, less time, never the other way', async () => {
   const { rulesOf } = await import('../src/story.js'), { timeOf } = await import('../src/clock.js'), long = id => { const t = timeOf(id); return t.base ? t.base + 40 * t.inc : Infinity; };

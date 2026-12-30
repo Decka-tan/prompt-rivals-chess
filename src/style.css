@@ -226,7 +226,7 @@ dialog i{font:400 44px/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",s
 #side{grid-column:1/-1;width:min(760px,38vw);margin:clamp(72px,10vh,96px) 0 0 calc(var(--x) - 10px);padding:0 10px 16px;align-self:center;max-height:calc(100% - clamp(72px,10vh,96px));gap:clamp(10px,1.8vh,18px);animation:in .4s var(--ease)}
 #head{font-size:clamp(60px,min(14vh,7.7vw),150px);line-height:1.04;white-space:nowrap}
 #intro[data-mode=story] #head,#intro[data-mode=agents] #head{font-size:clamp(50px,min(10.5vh,6vw),104px)}
-#quote{font-size:clamp(19px,2.7vh,27px);max-width:none;margin:0}#hard button{min-height:52px;font-size:17px}
+#quote{font-size:clamp(19px,2.7vh,27px);max-width:none;margin:0;text-wrap:pretty}#hard button{min-height:52px;font-size:17px}
 #power b{font-size:56px}#power i{height:16px}#hard{max-width:320px}body[data-screen=play] #clock{position:absolute;left:50%;top:26px;transform:translateX(-50%)}#clock span{min-width:132px;height:58px}#clock b{font-size:34px}
 #quests button{min-height:clamp(44px,6.4vh,58px)}#quests b{font-size:clamp(17px,2.2vh,22px)}#quests small{font-size:clamp(16px,2vh,19px)}#quests button>span,#how li,#how p{font-size:clamp(15px,1.9vh,18px)}#purse{margin-top:-6px;font-size:17px}#purse b{font-size:28px}
 #foes{padding:44px 0 26px calc(var(--x));margin:0;gap:clamp(8px,.8vw,14px);overflow:visible;align-self:end;animation:up .45s var(--ease)}

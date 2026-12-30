@@ -12,6 +12,7 @@ const P = {
   cheek: { w: [.62, -1.02, .56], f: [-.12, 1, -.02], n: [-1, 0, -.25], pole: [1, -.8, .3], c: C.flat },
   offer: { w: [.78, -1.36, 1.0], f: [.16, .16, .96], n: [0, 1, -.16], pole: [1, -.8, -.3], c: C.cup },
   heart: { w: [.02, -1.52, .62], f: [-.9, .32, -.05], n: [0, .05, -1], pole: [1, -.7, .1], c: C.flat },
+  heart2: { w: [.10, -1.72, .66], f: [-.92, .26, -.05], n: [0, .05, -1], pole: [1, -.7, .1], c: C.flat },
   wide: { w: [1.32, -1.02, .55], f: [.72, .42, .5], n: [-.1, .55, .8], pole: [.6, -1, -.3], c: C.open },
   strings: { w: [.62, -1.0, 1.06], f: [-.06, -.2, .96], n: [0, -.98, -.2], pole: [1, .1, -.3], c: C.claw },
   zen: { w: [1.12, -1.62, .74], f: [.42, .22, .86], n: [0, .96, -.24], pole: [.9, -.7, -.3], c: C.ring },
@@ -33,10 +34,20 @@ export const STANCE = {
   gemini2: t => ({ R: TABLE, L: at(P.half, .02 * sin(t * 2), .05 * sin(t * 2.2), 0, { f: [.16 + .22 * sin(t * 3.4), .94, .3] }), rol: .08 }),
   muse: t => ({ R: P.cheek, L: P.cheek, rol: .12 * sin(t * .9), pit: .12, lean: .1 }), // face in both hands
   grok: t => ({ R: P.crossTop, L: P.crossLow, pit: -.12, rol: -.07, lean: -.07, yaw: .05 * sin(t * .7) }), // arms crossed, leaning back
-  kimi: t => ({ R: at(P.high, 0, .04 * sin(t * 1.6)), L: TABLE, pit: -.14, rol: .1 }), // points at the moon
+  kimi: t => ({ R: at(P.high, .34, .04 * sin(t * 1.6)), L: TABLE, pit: -.14, rol: .1 }), // points at the moon
   deepseek: t => ({ R: at(P.temple, .02 * Math.max(0, sin(t * 5))), L: TABLE, pit: .2, rol: -.12, lean: .06 }), // taps the side of the head
   glm: t => ({ R: P.cheek, L: at(TABLE, -.25, 0, .12), rol: .34 + .05 * sin(t * .7), pit: .3 + .12 * sin(t * .7), lean: .12, y: -.04 }), // half asleep on one hand
   qwen: t => ({ R: at(P.offer, 0, .05 * Math.abs(sin(t * 2.2))), L: TABLE, rol: .08, pit: .06, hold: 1 }), // an orange on the palm
+  // Easy: the small models
+  'chatgpt:5': t => ({ R: at(P.high, .05, .05 * Math.abs(sin(t * 3))), L: TABLE, rol: .1, y: .05 * Math.abs(sin(t * 3)) }), // hand up: a question
+  'claude:5': t => ({ R: P.heart, L: P.heart2, rol: .1, pit: .12 }), // both hands on the chest
+  'gemini:5': t => ({ R: TABLE, L: at(P.half, -.1, .1, 0), rol: .16 }), 'gemini2:5': t => ({ R: at(P.half, -.1, .1, 0), L: TABLE, rol: -.16 }), // the twins lean together
+  'muse:5': t => ({ R: at(P.offer, -.1, .05 * sin(t * 2)), L: at(P.offer, -.1, .05 * sin(t * 2)), rol: .1 * sin(t) }),
+  'grok:5': t => { const v = .16 * Math.abs(sin(t * 2.6)); return { R: at(P.high, 0, v, 0, { c: C.fist }), L: P.knuckle, pit: -.12, y: v * .3 }; }, // lift-off
+  'kimi:5': t => ({ R: at(TABLE, -.2, 0, .1), L: at(TABLE, -.2, 0, .1), pit: -.24, rol: .14 * sin(t * .8) }), // stars gazing
+  'deepseek:5': t => ({ R: at(P.strings, 0, -.34, 0, { c: curl(P.strings, i => [sin(t * 1.6) > (i - 1.5) / 2 ? 1.2 : .1, .4]) }), L: TABLE, pit: .3, lean: .06 }), // counts on the fingers
+  'glm:5': t => ({ R: at(TABLE, -.34, 0, .16), L: at(TABLE, -.34, 0, .28), pit: .62 + .06 * sin(t * .8), rol: .16, lean: .3 }), // asleep on the arms
+  'qwen:5': t => ({ R: at(P.offer, -.42, -.05 + .03 * sin(t * 2), -.05), L: at(P.offer, -.42, -.12 + .03 * sin(t * 2), .1), pit: .22, rol: .1, hold: 1.1 }), // both hands round the orange
   'chatgpt:4': t => ({ R: at(P.wide, 0, .04 * sin(t * 1.3)), L: at(P.wide, 0, .04 * sin(t * 1.3)), pit: -.14, lean: -.05 }), // the ruler: both arms open
   'claude:4': t => ({ R: at(P.you, 0, .02 * sin(t * 2), .03 * sin(t * 2)), L: at(P.knuckle, 0, 0, 0), rol: .06, lean: .1 }), // "you"
   'gemini:4': t => ({ R: at(P.strings, 0, .07 * sin(t * 2.1), 0, { c: curl(P.strings, i => [.2 + .35 * Math.max(0, sin(t * 4 - i)), .5]) }), L: at(P.strings, 0, .07 * sin(t * 2.1 + 2), 0, { c: curl(P.strings, i => [.2 + .35 * Math.max(0, sin(t * 4 - i + 2)), .5]) }), pit: .1, lean: .05 }), // the puppet player

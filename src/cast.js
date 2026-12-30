@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { V, clamp, lerp, mat, merge, rnd, tex, calm } from './world.js';
-import { CREW, FRONTIER } from './story.js';
+import { CREW, MODELS } from './story.js';
 import openai from '../assets/openai.svg?raw';
 import claude from '../assets/claude.svg?raw';
 import gemini from '../assets/gemini.svg?raw';
@@ -38,9 +38,12 @@ export const LOOK = {
 LOOK.gemini2 = { ...LOOK.gemini, shirt: '#ffe0ea', vest: '#d8407a', pants: '#c23a6a', socks: ['#3b63d8', '#3b63d8'] }; // the twin
 // the crew of each boss: the same logo, a smaller head, their own clothes
 for (const [id, names] of Object.entries(CREW)) names.forEach((name, i) => { const b = LOOK[id]; LOOK[`${id}:${i}`] = { ...b, name, small: [.6, .7, .8][i], ...[{ shirt: '#cfd3dc', vest: '#4a4f5c', pants: '#343843' }, { shirt: '#2a2c35', vest: b.rim, pants: '#2a2c35' }, { shirt: '#f4f4f6', vest: '#121318', pants: '#121318' }][i] }; });
+// free play: the small model is a kid in a hoodie colour of its house, the middle one wears the clothes of the house
+for (const [id, [small, middle]] of Object.entries(MODELS)) { const b = LOOK[id]; LOOK[`${id}:5`] = { ...b, name: small, small: .72, shirt: b.vest === '#1a1a1e' || b.vest === '#20232c' ? b.rim : b.vest, vest: b.shirt, pants: '#343843' }; LOOK[`${id}:6`] = { ...b, name: middle }; }
 // the frontier models: full size, a dark suit with their own light on it. halo = the ring behind the head, orbit = what flies around it
-for (const [id, [halo, light, orbit, suit]] of Object.entries({ chatgpt: ['star', '#5ff5c6', 'star', '#0c0d12'], claude: ['sun', '#ffb14e', 'page', '#2a0f14'], gemini: ['neon', '#ff3fd0', 'tube', '#0d0b2a'], muse: ['laurel', '#ffd76a', 'heart', '#3a0f33'], grok: ['neon', '#ff4b3a', 'planet', '#0a0a0c'], kimi: ['moon', '#9fd0ff', 'star', '#0b1330'], deepseek: ['wave', '#4fc3ff', 'drop', '#060b26'], glm: ['sun', '#8fd0ff', 'cube', '#10204f'], qwen: ['star', '#ff9a2e', 'fruit', '#1d0f4a'] })) LOOK[`${id}:4`] = { ...LOOK[id], name: FRONTIER[id], shirt: suit, vest: suit, pants: suit, shoe: light, socks: [light, light], rim: light, max: { halo, light, orbit, suit } };
+for (const [id, [halo, light, orbit, suit]] of Object.entries({ chatgpt: ['star', '#5ff5c6', 'star', '#0c0d12'], claude: ['sun', '#ffb14e', 'page', '#2a0f14'], gemini: ['neon', '#ff3fd0', 'tube', '#0d0b2a'], muse: ['laurel', '#ffd76a', 'heart', '#3a0f33'], grok: ['neon', '#ff4b3a', 'planet', '#0a0a0c'], kimi: ['moon', '#9fd0ff', 'star', '#0b1330'], deepseek: ['wave', '#4fc3ff', 'drop', '#060b26'], glm: ['sun', '#8fd0ff', 'cube', '#10204f'], qwen: ['star', '#ff9a2e', 'fruit', '#1d0f4a'] })) LOOK[`${id}:4`] = { ...LOOK[id], name: MODELS[id][2], shirt: suit, vest: suit, pants: suit, shoe: light, socks: [light, light], rim: light, max: { halo, light, orbit, suit } };
 LOOK['gemini2:4'] = { ...LOOK['gemini:4'], max: { halo: 'neon', light: '#3fe0ff', orbit: 'tube', suit: '#2b0a2a' }, shoe: '#3fe0ff', socks: ['#3fe0ff', '#3fe0ff'] };
+for (const n of [5, 6]) LOOK[`gemini2:${n}`] = { ...LOOK[`gemini:${n}`], shirt: n === 5 ? '#d8407a' : '#ffe0ea', vest: n === 5 ? '#ffe0ea' : '#d8407a' };
 export const CAST = ['gemini', 'claude', 'chatgpt', 'muse', 'kimi', 'deepseek', 'grok', 'glm', 'qwen'];
 /** A real AI that joins a room gets the body that belongs to it. */
 export const bodyFor = name => [[/gemini|google/i, 'gemini'], [/gpt|openai|codex/i, 'chatgpt'], [/muse|meta|llama/i, 'muse'], [/kimi|moonshot/i, 'kimi'], [/deep\s*seek/i, 'deepseek'], [/grok|xai/i, 'grok'], [/glm|z\.?ai|zhipu/i, 'glm'], [/qwen|alibaba/i, 'qwen']].find(([r]) => r.test(name))?.[1] || 'claude';

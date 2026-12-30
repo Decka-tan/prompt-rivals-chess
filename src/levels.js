@@ -1,6 +1,7 @@
 // Settings of our own small engine for the strengths Stockfish cannot be set to (it starts at 1320). Measured with tools/calibrate.mjs
 // against Stockfish at 1320, 1500 and 1700: a scale of its own, close to but not the same as a chess site rating.
 export const LEVELS = {
+  100: { depth: 1, noise: 448, slip: .53 }, 230: { depth: 1, noise: 400, slip: .46 }, // 71 games each against the 400 level
   400: { depth: 1, noise: 350, slip: .36 }, 550: { depth: 1, noise: 300, slip: .29 }, 700: { depth: 1, noise: 255, slip: .17 }, 850: { depth: 1, noise: 200, slip: .12 },
   1000: { depth: 1, noise: 140, slip: .05 }, 1150: { depth: 2, noise: 190, slip: .08 }, 1300: { depth: 2, noise: 100, slip: .03 },
 };

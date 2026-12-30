@@ -7,16 +7,17 @@ import { createMascot } from './mascot.js';
 import { habitsOf } from './stances.js';
 import { LOOK, bodyFor } from './cast.js';
 import { warmUp, engineMove, guideMove, openRoom, standings } from './brain.js';
-import { ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, splitName, INTRO, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
+import { ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, TOP, tierOf, splitName, INTRO, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
 import { createCaptures } from './captures.js';
 import { createLife } from './life.js';
 import { play, unlock, setSound, setMusic, musicNow } from './sound.js';
 import { t, d, isEn, setLang, page } from './lang.js';
 
 const $ = id => document.getElementById(id), canvas = $('board'), SAVE = 'prompt-rivals-game-4', ROOM = 'prompt-rivals-rooms', STORY = 'prompt-rivals-story-2';
-const AVATAR = import.meta.glob('../assets/avatars/*.webp', { eager: true, query: '?url', import: 'default' }), avatar = id => { const i = new Image(); i.src = AVATAR[`../assets/avatars/${houseOf(id)}.webp`]; i.className = id === houseOf(id) ? '' : LOOK[id].max ? 'max' : 'crew'; i.alt = ''; i.width = i.height = 104; i.decoding = 'async'; return i; };
+const AVATAR = import.meta.glob('../assets/avatars/*.webp', { eager: true, query: '?url', import: 'default' }), avatar = id => { const i = new Image(); i.src = AVATAR[`../assets/avatars/${houseOf(id)}.webp`]; i.className = id === houseOf(id) ? '' : LOOK[id].max ? 'max' : LOOK[id].small ? 'crew' : ''; i.alt = ''; i.width = i.height = 104; i.decoding = 'async'; return i; };
 const TINT = { chatgpt: '#c8247f', claude: '#d9663c', gemini: '#4d49e6', muse: '#0f8f6b', grok: '#6f7b94', kimi: '#1d6bd0', deepseek: '#2b4bc4', glm: '#5b96dc', qwen: '#bf761c' }, tint = id => TINT[houseOf(id)]; // the colour of each AI on the menus
 const BRAG = { chatgpt: 'Skakmatnya udah gw temuin. Silakan jalan.', claude: 'Ceritanya pendek. Di akhir lu kalah.', gemini: 'Lu main satu papan, gw seribu.', muse: 'Keajaiban dunia kedelapan: lu menang.', grok: 'Skakmatnya udah meluncur.', kimi: 'Gw hafal sejuta game. Punya lu juga.', deepseek: 'Gw mikir dalem. Banget.', glm: 'Gw udah bangun. Sayangnya buat lu.', qwen: 'Jeruknya mateng. Giliran lu diperes.' }; // the frontier models
+const SHY = { chatgpt: 'Boleh nanya balik? Kudanya jalan gimana ya?', claude: 'Gw kalahnya sopan kok.', gemini: 'Kita berdua, jadi otaknya dibagi dua.', muse: 'Jangan galak-galak ya sama aku.', grok: 'Roketnya masih latihan nyala.', kimi: 'Gw masih ngafalin nama bidaknya.', deepseek: 'Gw mikirnya dangkal, tapi niat.', glm: 'Lima menit lagi ya. Hoaam.', qwen: 'Jeruknya masih asem. Gw juga.' }; // the small models
 const QUOTE = { chatgpt: 'Pertanyaan bagus. Jawabannya: lu kalah.', claude: 'Gw jelasin dulu ya kenapa lu bakal kalah.', gemini: 'Gw udah liat semua kemungkinan. Lu gak ada di situ.', muse: 'Sini, gw temenin kalah.', grok: 'Ini lebih gampang dari mendarat di Mars.', kimi: 'Gw inget semua blunder lu.', deepseek: 'Modal gw kecil. Lu juga.', glm: 'Ngantuk. Cepet ya.', qwen: 'Pelan-pelan, gw masih belajar.' };
 const NAME = { p: 'Pion', n: 'Kuda', b: 'Gajah', r: 'Benteng', q: 'Menteri', k: 'Raja' };
 
@@ -27,13 +28,13 @@ const set = createPieces(world, model), marks = createMarks(world);
 const stored = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const keep = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch { /* private mode */ } };
 
-// ---------- who plays. A game: mode story | free | agents, foe, hard, elo, quest (0..2, 'boss' or null), dress = which colour set, banked = bounty already paid for pieces, paid = the win was paid
+// ---------- who plays. A game: mode story | free | agents, foe, tier (0 easy, 1 normal, 2 hard), elo, quest (0..2, 'boss' or null), dress = which colour set, banked = bounty already paid for pieces, paid = the win was paid
 const chess = new Chess(), career = progress(stored(STORY) || turnedStory(stored('prompt-rivals-story')));
-let game = { mode: 'free', foe: 'chatgpt', hard: false, elo: eloOf('chatgpt'), quest: null, dress: 0, banked: 0, time: 'off', clock: null, past: [], undos: Infinity, over: null }, room = null; // room = the running game with agents
+let game = { mode: 'free', foe: 'chatgpt', tier: 1, elo: eloOf('chatgpt'), quest: null, dress: 0, banked: 0, time: 'off', clock: null, past: [], undos: Infinity, over: null }, room = null; // room = the running game with agents
 let sides = null; // { w, b }: { kind: you | bot | agent, name, foe }
-const face = () => game.mode === 'free' ? modelOf(game.foe, game.hard) : faceOf(game.foe, game.quest); // who really sits there: the boss, one of the crew for a quest, or the model that was picked
+const face = () => game.mode === 'free' ? modelOf(game.foe, game.tier) : faceOf(game.foe, game.quest); // who really sits there: the boss, one of the crew for a quest, or the model that was picked
 const sidesOf = () => { if (game.mode !== 'agents') return { w: { kind: 'you', name: t('Lu', 'You') }, b: { kind: 'bot', name: LOOK[face()].name, foe: face() } };
-  const v = room?.state.seats, one = c => { const s = v?.[c]; return !s || s.kind === 'person' ? { kind: 'you', name: t('Lu', 'You') } : { kind: s.kind, name: s.name || 'Agent', foe: s.kind === 'bot' ? modelOf(s.foe, s.elo > 1500) : bodyFor(s.name || '') }; }; return { w: one('w'), b: one('b') }; };
+  const v = room?.state.seats, one = c => { const s = v?.[c]; return !s || s.kind === 'person' ? { kind: 'you', name: t('Lu', 'You') } : { kind: s.kind, name: s.name || 'Agent', foe: s.kind === 'bot' ? modelOf(s.foe, tierOf(s.elo)) : bodyFor(s.name || '') }; }; return { w: one('w'), b: one('b') }; };
 sides = sidesOf();
 const duel = () => sides.w.kind !== 'you', other = c => c === 'w' ? 'b' : 'w';
 const cast = {}, seats = { w: null, b: null }; let mascot; // bodies are built the first time they are needed; mascot = the one on the black side
@@ -54,7 +55,7 @@ async function swap(id, colours, half) { // half = called at the moment nobody c
 }
 function stopTurning() { turning = false; wanted = null; world.whirl(0); }
 let building = 0; function buildAll() { // the others are made one by one while the card is open, so the first spin does not stutter
-  clearTimeout(building); building = setTimeout(() => { const id = RANK.map(id => sel.mode === 'story' ? id : modelOf(id, sel.hard)).find(id => !cast[id + 'b']); if (!id || document.body.dataset.screen === 'play') return; if (!turning) { cast[id + 'b'] = createMascot(world, model, id); cast[id + 'b'].show(false); } buildAll(); }, 260);
+  clearTimeout(building); building = setTimeout(() => { const id = RANK.map(id => sel.mode === 'story' ? id : modelOf(id, sel.tier)).find(id => !cast[id + 'b']); if (!id || document.body.dataset.screen === 'play') return; if (!turning) { cast[id + 'b'] = createMascot(world, model, id); cast[id + 'b'].show(false); } buildAll(); }, 260);
 }
 let dressed = null, dress = 0; // which AI and which of its colour sets
 function paintRoom(id, n = Math.random() * 3 | 0) { const l = LOOK[id], [table, dark, light] = l.sets[n]; world.theme({ table, dark, light, wall: l.wall, rim: l.rim, accent: l.vest }, dressed === null); dressed = id; dress = n; }
@@ -417,25 +418,25 @@ addEventListener('keydown', e => { // menus by keyboard, like a game: up and dow
 $('resume').onclick = () => resume(); $('back').onclick = title;
 
 // ---------- the opening card. What is chosen here only becomes the game when Main is pressed
-let sel = { mode: 'free', time: 'off', foe: 'chatgpt', hard: false, quest: 0, duo: 'you', tool: 'claude' }, trying = 0, lobby = null; // lobby = an open room that still waits, or whose game has not started
+let sel = { mode: 'free', time: 'off', foe: 'chatgpt', tier: 1, quest: 0, duo: 'you', tool: 'claude' }, trying = 0, lobby = null; // lobby = an open room that still waits, or whose game has not started
 function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 function menu(mode) {
-  reset(); sync(); play('pick'); world.setNear(mode !== 'story'); started = false; sel.mode = mode; if (mode === 'story') { sel.foe = career.boss || (career.open(game.foe) ? game.foe : ORDER[0]); sel.quest = firstQuest(sel.foe); } else if (game.mode !== 'agents') { sel.foe = game.foe; if (mode === 'free' && game.mode === 'free') { sel.hard = game.hard; sel.time = game.time; } else sel.hard = false; }
+  reset(); sync(); play('pick'); world.setNear(mode !== 'story'); started = false; sel.mode = mode; if (mode === 'story') { sel.foe = career.boss || (career.open(game.foe) ? game.foe : ORDER[0]); sel.quest = firstQuest(sel.foe); } else if (game.mode !== 'agents') { sel.foe = game.foe; if (mode === 'free' && game.mode === 'free') { sel.tier = game.tier; sel.time = game.time; } else sel.tier = 1; }
   world.setDuel(false); screen('pick'); paint(); show();
 }
 const firstQuest = id => { if (career.ready(id)) return 'boss'; return career.next(id) ?? 2; };
-const facing = (id = sel.foe) => sel.mode === 'story' ? faceOf(id, sel.quest) : modelOf(id, sel.hard);
-function show() { trying++; if (sel.mode !== 'agents' || sel.duo === 'bot') { seats.w?.show(false); const f = facing(); if (dressed !== f) idleFor = 0, nextAct = 7; if (turning || dressed !== f || mascot !== cast[f + 'b']) swap(f); buildAll(); warmUp(sel.mode === 'story' ? eloIn(sel.foe, sel.quest) : eloOf(sel.foe, sel.hard)); } drawMenu(); act(); if (sel.mode === 'agents') { invite(); drawTable(); } }
+const facing = (id = sel.foe) => sel.mode === 'story' ? faceOf(id, sel.quest) : modelOf(id, sel.tier);
+function show() { trying++; if (sel.mode !== 'agents' || sel.duo === 'bot') { seats.w?.show(false); const f = facing(); if (dressed !== f) idleFor = 0, nextAct = 7; if (turning || dressed !== f || mascot !== cast[f + 'b']) swap(f); buildAll(); warmUp(sel.mode === 'story' ? eloIn(sel.foe, sel.quest) : eloOf(sel.foe, sel.tier)); } drawMenu(); act(); if (sel.mode === 'agents') { invite(); drawTable(); } }
 const press = (box, v) => { for (const b of $(box).children) b.setAttribute('aria-pressed', b.value === String(v)); };
 let shownName = '';
 function drawMenu() {
-  const { mode, foe, duo } = sel, story = mode === 'story', bots = mode !== 'agents' || duo === 'bot', i = $('intro'), elo = eloOf(foe, !story && sel.hard); i.dataset.mode = mode; i.style.setProperty('--c', TINT[bots ? foe : 'claude']);
+  const { mode, foe, duo } = sel, story = mode === 'story', bots = mode !== 'agents' || duo === 'bot', i = $('intro'), elo = eloOf(foe, sel.tier); i.dataset.mode = mode; i.style.setProperty('--c', TINT[bots ? foe : 'claude']);
   const head = bots ? LOOK[story ? foe : facing()].name : t('Arena agent', 'Agent arena'); const parts = !story && bots ? splitName(foe, head) : null; $('head').replaceChildren(...(story ? [el('small', `#${rankOf(foe)}`)] : parts ? [el('span', parts.house)] : []), parts ? parts.model : head); if (head !== shownName) { shownName = head; $('head').classList.remove('new'); void $('head').offsetWidth; $('head').classList.add('new'); }
-  $('quote').hidden = mode !== 'free'; $('quote').replaceChildren(el('b', t(...INTRO[sel.hard ? `${foe}:4` : foe])), d((sel.hard ? BRAG : QUOTE)[foe])); $('purse').hidden = !story; $('purse').replaceChildren(el('b', rp(career.bounty)), ' bounty');
-  $('duo').hidden = mode !== 'agents'; $('hard').hidden = $('power').hidden = story || !bots; $('time').hidden = mode !== 'free'; press('time', sel.time); $('foes').hidden = !bots; $('quests').hidden = !story; $('room').hidden = mode !== 'agents'; press('duo', duo); press('hard', sel.hard ? 1 : ''); press('tool', sel.tool);
-  $('power').firstElementChild.textContent = elo; $('power').lastElementChild.style.setProperty('--n', elo / 3000);
+  $('quote').hidden = mode !== 'free'; $('quote').replaceChildren(el('b', t(...INTRO[modelOf(foe, sel.tier)])), d([SHY, QUOTE, BRAG][sel.tier][foe])); $('purse').hidden = !story; $('purse').replaceChildren(el('b', rp(career.bounty)), ' bounty');
+  $('duo').hidden = mode !== 'agents'; $('hard').hidden = $('power').hidden = story || !bots; $('time').hidden = mode !== 'free'; press('time', sel.time); $('foes').hidden = !bots; $('quests').hidden = !story; $('room').hidden = mode !== 'agents'; press('duo', duo); press('hard', sel.tier); press('tool', sel.tool);
+  $('power').firstElementChild.textContent = elo; $('power').lastElementChild.style.setProperty('--n', elo / TOP);
   if (!$('foes').firstChild) $('foes').append(...RANK.map(id => { const b = el('button'), p = el('i'); b.type = 'button'; b.value = id; b.style.setProperty('--c', TINT[id]); b.append(p, el('em'), el('b'), el('small')); return b; }));
-  for (const b of $('foes').children) { const id = b.value, who = story ? id : modelOf(id, sel.hard); if (b.dataset.who !== who) { b.dataset.who = who; b.firstChild.replaceChildren(avatar(who)); const n = LOOK[who].name, s = story ? { house: '', model: n } : splitName(id, n); b.children[1].textContent = s.house; b.children[2].textContent = s.model; } const open = !story || career.open(id), down = story && career.beaten.includes(id); b.setAttribute('aria-pressed', id === foe); b.disabled = !open; b.classList.toggle('down', down); b.lastChild.textContent = !story ? eloOf(id, sel.hard) : down ? t('Tumbang', 'Down') : `#${rankOf(id)}`; b.title = open ? '' : t('Kekunci, kalahin yang sebelumnya dulu', 'Locked, beat the one before first'); }
+  for (const b of $('foes').children) { const id = b.value, who = story ? id : modelOf(id, sel.tier); if (b.dataset.who !== who) { b.dataset.who = who; b.firstChild.replaceChildren(avatar(who)); const n = LOOK[who].name, s = story ? { house: '', model: n } : splitName(id, n); b.children[1].textContent = s.house; b.children[2].textContent = s.model; } const open = !story || career.open(id), down = story && career.beaten.includes(id); b.setAttribute('aria-pressed', id === foe); b.disabled = !open; b.classList.toggle('down', down); b.lastChild.textContent = !story ? eloOf(id, sel.tier) : down ? t('Tumbang', 'Down') : `#${rankOf(id)}`; b.title = open ? '' : t('Kekunci, kalahin yang sebelumnya dulu', 'Locked, beat the one before first'); }
   const row = $('foes'), chosen = row.querySelector('[aria-pressed=true]'); if (chosen && row.scrollWidth > row.clientWidth) row.scrollTo({ left: chosen.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2, behavior: calm ? 'auto' : 'smooth' });
   if (story) {
     const done = career.done[foe], ready = career.ready(foe), beaten = career.beaten.includes(foe), price = priceOf(foe), row = (v, name, note, cls) => { const b = el('button', undefined, cls), on = String(sel.quest) === String(v); b.type = 'button'; b.value = v; b.setAttribute('aria-pressed', on); b.append(el('i'), el('b', name), el('small', note)); return b; };
@@ -462,7 +463,7 @@ async function act() {
   }
 }
 $('foes').onclick = e => { const b = e.target.closest('button'); if (!b) return; sel.foe = b.value; if (sel.mode === 'story') sel.quest = firstQuest(b.value); show(); };
-$('hard').onclick = e => { if (e.target.matches('button')) { sel.hard = !!e.target.value; show(); } };
+$('hard').onclick = e => { if (e.target.matches('button')) { sel.tier = +e.target.value; show(); } };
 $('time').append(...['off', '1|0', '3|2', '5|0', '10|0', '15|10', 'm10', 'm30'].map(id => { const c = timeOf(id), b = el('button'); b.type = 'button'; b.value = id; b.append(el('b'), el('small')); return b; }));
 function nameTimes() { for (const b of $('time').children) { const c = timeOf(b.value); b.firstChild.textContent = c.move ? `${c.move}${t(' dtk', ' s')}` : c.base ? plus(c) : '∞'; b.lastChild.textContent = c.move ? t('per jalan', 'a move') : c.kind || t('Santai', 'No clock'); b.title = ruleOf(c); } }
 const plus = c => c.id.replace('|', '+'), ruleOf = c => c.move ? t(`${c.move} detik buat tiap langkah`, `${c.move} seconds for every move`) : c.base ? t(`${c.base / 60} menit per orang${c.inc ? `, nambah ${c.inc} detik tiap jalan` : ''}`, `${c.base / 60} minutes each${c.inc ? `, plus ${c.inc} seconds a move` : ''}`) : t('Tanpa batas waktu', 'No time limit');
@@ -472,7 +473,7 @@ $('quests').onclick = e => { const b = e.target.closest('button'); if (b) { sel.
 $('tool').onclick = e => { if (e.target.value) { sel.tool = e.target.value; drawLobby(); } };
 
 // ---------- the room for agents
-const wish = () => sel.duo === 'bot' ? { white: 'agent', black: 'bot', foe: sel.foe, elo: eloOf(sel.foe, sel.hard) } : { white: sel.duo === 'you' ? 'person' : 'agent', black: 'agent' };
+const wish = () => sel.duo === 'bot' ? { white: 'agent', black: 'bot', foe: sel.foe, elo: eloOf(sel.foe, sel.tier) } : { white: sel.duo === 'you' ? 'person' : 'agent', black: 'agent' };
 const fits = (r, w) => { const s = r?.state.seats; return !!s && s.w.kind === w.white && s.b.kind === w.black && (w.black !== 'bot' || (s.b.foe === w.foe && s.b.elo === w.elo)); };
 const keepRooms = () => keep(ROOM, room || lobby ? { room: room?.id, lobby: lobby?.id, dress: game.dress } : null);
 async function invite() { // open (or reuse) a room and wait until every agent sits
@@ -488,7 +489,7 @@ const SETUP = { claude: u => `claude mcp add --transport http prompt-rivals ${u}
 function drawLobby() {
   const s = lobby.state.seats, mine = ['w', 'b'].filter(c => s[c].kind === 'agent'), here = mine.filter(c => s[c].joined), side = c => c === 'w' ? t('putih', 'white') : t('hitam', 'black'), local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   $('invite').hidden = lobby.state.ready; press('tool', sel.tool);
-  $('versus').replaceChildren(...['w', 'b'].flatMap(c => { const v = s[c], d = el('div'), id = v.kind === 'person' ? null : v.kind === 'bot' ? modelOf(v.foe, v.elo > 1500) : v.joined ? bodyFor(v.name) : null; if (id) { d.style.setProperty('--c', tint(id)); d.append(avatar(id)); } d.className = v.kind === 'person' ? 'me' : v.kind === 'agent' && !v.joined ? 'free' : ''; d.append(el('b', v.kind === 'person' ? t('Lu', 'You') : v.kind === 'bot' ? LOOK[id].name : v.joined ? v.name : t('Kursi kosong', 'Empty seat')), el('small', side(c))); return c === 'w' ? [d, el('span', 'vs')] : [d]; }));
+  $('versus').replaceChildren(...['w', 'b'].flatMap(c => { const v = s[c], d = el('div'), id = v.kind === 'person' ? null : v.kind === 'bot' ? modelOf(v.foe, tierOf(v.elo)) : v.joined ? bodyFor(v.name) : null; if (id) { d.style.setProperty('--c', tint(id)); d.append(avatar(id)); } d.className = v.kind === 'person' ? 'me' : v.kind === 'agent' && !v.joined ? 'free' : ''; d.append(el('b', v.kind === 'person' ? t('Lu', 'You') : v.kind === 'bot' ? LOOK[id].name : v.joined ? v.name : t('Kursi kosong', 'Empty seat')), el('small', side(c))); return c === 'w' ? [d, el('span', 'vs')] : [d]; }));
   $('roomSay').textContent = lobby.state.ready ? t(`${here.map(c => s[c].name).join(' sama ')} udah duduk. Gas.`, `${here.map(c => s[c].name).join(' and ')} ${here.length > 1 ? 'are' : 'is'} seated. Go.`) : here.length ? t(`${s[here[0]].name} udah duduk di ${side(here[0])}. Tinggal satu agent lagi, kodenya sama.`, `${s[here[0]].name} sits on ${side(here[0])}. One more agent, same code.`) : mine.length > 1 ? t('Dua agent, satu kode yang sama. Yang masuk duluan megang putih.', 'Two agents, the same code. The first one in plays white.') : t('Kasih dua baris ini, terus tunggu dia duduk.', 'Give it these two lines, then wait until it sits down.');
   $('step1').textContent = sel.tool === 'other' ? t('Alamat MCP-nya (streamable HTTP):', 'The MCP address (streamable HTTP):') : t(`Sekali aja, di terminal${local ? ' komputer ini' : ''}:`, `Once, in a terminal${local ? ' on this computer' : ''}:`); $('setup').textContent = SETUP[sel.tool](location.origin);
   $('step2').textContent = t('Terus kirim ke agent-nya:', 'Then send this to the agent:'); $('ask').textContent = t(`Main catur di Prompt Rivals, kode room ${lobby.id.code}. Main terus sampai kelar.`, `Play chess on Prompt Rivals, room code ${lobby.id.code}. Keep playing until the game is over.`) + (sel.tool === 'other' ? ` ${t('Cara mainnya', 'How to play')}: ${location.origin}/skills/arena.md` : '');
@@ -502,9 +503,9 @@ async function drawTable() { // agents by rating, with their last games
 $('table').addEventListener('toggle', measure);
 
 $('play').onclick = async () => { // a new game
-  unlock(); trying++; const { mode, foe, hard, quest } = sel, again = lobby && lobby === room, no = turnId;
-  if (mode === 'agents') { if (!lobby?.state.ready) return; if (again) { try { await room.restart(); } catch { $('roomSay').textContent = t('Room-nya ketutup.', 'The room is closed.'); return; } if (no !== turnId) return; } else room?.leave(true); room = lobby; lobby = null; const b = room.state.seats.b; game = { mode, foe: b.foe || game.foe, hard, elo: b.elo || 0, quest: null, dress: 0, banked: 0, time: 'off' }; }
-  else { room?.leave(true); room = null; game = { mode, foe, hard: mode === 'free' && hard, elo: mode === 'story' ? eloIn(foe, quest) : eloOf(foe, hard), quest: mode === 'story' ? quest : null, dress: 0, banked: 0, time: mode === 'story' ? rulesOf(foe, quest).time : sel.time }; warmUp(game.elo); }
+  unlock(); trying++; const { mode, foe, tier, quest } = sel, again = lobby && lobby === room, no = turnId;
+  if (mode === 'agents') { if (!lobby?.state.ready) return; if (again) { try { await room.restart(); } catch { $('roomSay').textContent = t('Room-nya ketutup.', 'The room is closed.'); return; } if (no !== turnId) return; } else room?.leave(true); room = lobby; lobby = null; const b = room.state.seats.b; game = { mode, foe: b.foe || game.foe, tier, elo: b.elo || 0, quest: null, dress: 0, banked: 0, time: 'off' }; }
+  else { room?.leave(true); room = null; game = { mode, foe, tier, elo: mode === 'story' ? eloIn(foe, quest) : eloOf(foe, tier), quest: mode === 'story' ? quest : null, dress: 0, banked: 0, time: mode === 'story' ? rulesOf(foe, quest).time : sel.time }; warmUp(game.elo); }
   keepRooms(); world.setNear(false); dressUp(); started = true; screen('play'); newGame();
 };
 async function resume() { // the table turns back to the one of the saved game, with its board
@@ -517,13 +518,13 @@ function replay() { chess.reset(); for (const m of room.state.moves) chess.move(
 // ---------- start
 const old = stored(SAVE) || (o => o && (o.mode === 'story' && LOOK[o.foe] ? { ...o, foe: turned(o.foe) } : o))(stored('prompt-rivals-game-3')), oldRooms = stored(ROOM);
 if (old && LOOK[old.foe] && ORDER.includes(old.foe) && ['story', 'free'].includes(old.mode) && Array.isArray(old.moves)) {
-  const hard = !!old.hard, q = old.quest === 'boss' || [0, 1, 2].includes(old.quest) ? old.quest : 0;
-  game = { mode: old.mode, foe: old.foe, hard, elo: old.elo >= 300 && old.elo <= 3190 ? Math.round(old.elo) : eloOf(old.foe, hard), quest: old.mode === 'story' ? q : null, dress: [0, 1, 2].includes(old.dress) ? old.dress : 0, banked: old.banked > 0 ? old.banked : 0, paid: !!old.paid, time: timeOf(old.time).id, clock: old.time === old.clock?.id ? oldClock(old.clock) : null, past: Array.isArray(old.past) ? old.past.filter(p => Array.isArray(p) && p.every(Number.isFinite)) : [], undos: Number.isInteger(old.undos) && old.undos >= 0 ? old.undos : old.mode === 'story' ? rulesOf(old.foe, q).undos : Infinity, over: old.over && ['w', 'b', null].includes(old.over.top) && ['w', 'b'].includes(old.over.lost) && ['time', 'resign'].includes(old.over.why) ? { top: old.over.top, lost: old.over.lost, why: old.over.why } : null };
+  const tier = [0, 1, 2].includes(old.tier) ? old.tier : old.hard ? 2 : 1, q = old.quest === 'boss' || [0, 1, 2].includes(old.quest) ? old.quest : 0;
+  game = { mode: old.mode, foe: old.foe, tier, elo: old.elo >= 100 && old.elo <= 3190 ? Math.round(old.elo) : eloOf(old.foe, tier), quest: old.mode === 'story' ? q : null, dress: [0, 1, 2].includes(old.dress) ? old.dress : 0, banked: old.banked > 0 ? old.banked : 0, paid: !!old.paid, time: timeOf(old.time).id, clock: old.time === old.clock?.id ? oldClock(old.clock) : null, past: Array.isArray(old.past) ? old.past.filter(p => Array.isArray(p) && p.every(Number.isFinite)) : [], undos: Number.isInteger(old.undos) && old.undos >= 0 ? old.undos : old.mode === 'story' ? rulesOf(old.foe, q).undos : Infinity, over: old.over && ['w', 'b', null].includes(old.over.top) && ['w', 'b'].includes(old.over.lost) && ['time', 'resign'].includes(old.over.why) ? { top: old.over.top, lost: old.over.lost, why: old.over.why } : null };
   try { for (const m of old.moves) chess.move(m); } catch { chess.reset(); }
 } else game.dress = Math.random() * 3 | 0;
 const back = async id => { try { return id?.code && id.key ? await openRoom(id) : null; } catch { return null; } };
 [room, lobby] = await Promise.all([back(oldRooms?.room), back(oldRooms?.lobby)]);
-if (room?.state.ready) { const b = room.state.seats.b; game = { mode: 'agents', foe: b.foe || game.foe, hard: false, elo: b.elo || 0, quest: null, dress: [0, 1, 2].includes(oldRooms.dress) ? oldRooms.dress : game.dress, banked: 0, time: 'off' }; replay(); } else room = null;
+if (room?.state.ready) { const b = room.state.seats.b; game = { mode: 'agents', foe: b.foe || game.foe, tier: 1, elo: b.elo || 0, quest: null, dress: [0, 1, 2].includes(oldRooms.dress) ? oldRooms.dress : game.dress, banked: 0, time: 'off' }; replay(); } else room = null;
 keepRooms(); page(); hearing(); nameTimes(); title();
 for (const b of $('lang').children) b.onclick = () => { setLang(b.value); press('lang', b.value); nameTimes(); hearing(); sides = sidesOf(); tipKey = ''; noted = null; if (document.body.dataset.screen === 'title') title(); else { drawMenu(); if (sel.mode === 'agents') { if (lobby) drawLobby(); drawTable(); } } play('pick'); };
 press('lang', isEn() ? 'en' : 'id');

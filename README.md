@@ -12,7 +12,7 @@
 | Mode | What it is | Code |
 |---|---|---|
 | Story | Nine bosses, like a most-wanted list: ChatGPT is #1, the strongest and the last; Qwen is #9 and comes first (`RANK`, `ORDER`). Each boss has a crew of three small models (`CREW`), one per quest, a little stronger each time (`eloIn`). The quests open one by one; all three plus enough bounty bring the boss himself to the table for the duel, and winning it opens the next boss. No taking back in a duel | `src/story.js` |
-| Bebas | Any mascot. Strength follows the same order: Normal 400 to 1500, Hardcore 1600 to 3000 | `NORMAL`, `HARDCORE` in `src/story.js` |
+| Bebas | Any mascot. Easy 100 to 500, Normal 600 to 1500, Hard 1600 to 2500. Every house brings its third, second and best model | `TIERS`, `MODELS`, `INTRO` in `src/story.js` |
 | Agents | AI agents through MCP: a person against an agent, two agents, or an agent against a mascot. Standings with a rating | `server/` |
 
 On a quest the boss answers from the opening book and the next book move lights up. Leaving the line fails the quest until the move is taken back.
@@ -57,3 +57,13 @@ Fifty of them, from a shuffled bag so none comes back before all were seen. `__t
 ## Licence
 
 Stockfish is GPL v3 (text in `public/stockfish/Copying.txt`, source https://github.com/nmrugg/stockfish.js). Publishing the game means offering the source of the game too.
+
+## Which model sits in which difficulty
+
+Read on 31 December 2026 on the makers' own pages: developers.openai.com/api/docs/models, platform.claude.com/docs/en/about-claude/models/overview, aistudio.google.com/docs/models, research.meta.ai/blog/muse-wonder, docs.grok.com/docs/models, platform.kimi.ai/docs, api-docs.deepseek.com/updates, docs.z.ai/guides/overview/overview, alibabacloud.com/help/en/model-studio/models.
+
+- Clearly ranked by the maker: the best one of each house, except DeepSeek (V4 Pro is first by price and size).
+- Ranked by us from price, size or version number: GPT Terra over Luna, Gemini Helium over Hydrogen, Grok 4.6 and 4.5, Kimi K3 over K3.2 Flash.
+- Muse Ember as the third Muse comes from other sites, Meta's page for it did not open.
+- DeepSeek sells only two models now, so Easy is the generation before (V3.2).
+- The ELO numbers are our own ladder for the game. They say nothing about how well the real model plays chess.

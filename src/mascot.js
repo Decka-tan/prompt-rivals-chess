@@ -52,7 +52,7 @@ export function createMascot(world, model, id, flip = false) {
 
   // head, outfit and seat
   const anim = []; if (look.small) neck.scale.setScalar(look.small); dress(id.split(':')[0], { look, add, all, body, head, SIZE, HOME, FLOOR, anim });
-  const twin = id === 'gemini' || id === 'gemini:4' ? createMascot(world, model, look.max ? 'gemini2:4' : 'gemini2', flip) : null; // Gemini always comes as twins
+  const twin = /^gemini(:[456])?$/.test(id) ? createMascot(world, model, id.replace('gemini', 'gemini2'), flip) : null; // Gemini always comes as twins
   if (id.startsWith('gemini2')) all.position.copy(near(V(4.6, 0, -1.6)));
 
   // arms
