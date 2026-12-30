@@ -80,16 +80,16 @@ export async function createWorld(canvas) {
 
   // room: one colour per AI, with out-of-focus lamps
   const still = new THREE.Group(); scene.add(still); still.add(floor); // what stays with the camera when the table turns
-  const sky = { lo: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, hi: { value: new THREE.Color() } };
+  const sky = { lo: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, hi: { value: new THREE.Color() }, dim: { value: 1 } };
   const heaven = add(new THREE.SphereGeometry(40, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: sky,
     vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 p;uniform vec3 lo,mid,hi;void main(){float h=p.y*.5+.5;vec3 k=mix(lo,mid,smoothstep(.30,.56,h));k=mix(k,hi,smoothstep(.55,.95,h));gl_FragColor=vec4(k,1.);
+    fragmentShader: `varying vec3 p;uniform vec3 lo,mid,hi;uniform float dim;void main(){float h=p.y*.5+.5;vec3 k=mix(lo,mid,smoothstep(.30,.56,h));k=mix(k,hi,smoothstep(.55,.95,h));gl_FragColor=vec4(k*dim,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` }), null, false, false);
   const lampT = tex(128, 128, g => { const G = g.createRadialGradient(64, 64, 0, 64, 64, 64); G.addColorStop(0, '#fff'); G.addColorStop(.62, '#ffffffd0'); G.addColorStop(1, '#fff0'); g.fillStyle = G; g.fillRect(0, 0, 128, 128); });
   const lampA = new THREE.Color(), lampB = new THREE.Color(), lamps = [];
-  for (let i = 0; i < 34; i++) { const a = rnd() * 6.283, r = 17 + rnd() * 9, s = new THREE.Sprite(new THREE.SpriteMaterial({ map: lampT, transparent: true, depthWrite: false, opacity: .55 + rnd() * .35, color: '#ff9a3c' })); lamps.push(s); s.position.set(Math.cos(a) * r, -3 + rnd() * 13, Math.sin(a) * r); s.scale.setScalar(.45 + rnd() * .75); if (s.position.z > 0 || Math.abs(s.position.x) > 8) still.add(s); } // none behind the mascot and the name
+  for (let i = 0; i < 34; i++) { const a = rnd() * 6.283, r = 17 + rnd() * 9, s = new THREE.Sprite(new THREE.SpriteMaterial({ map: lampT, transparent: true, depthWrite: false, opacity: .55 + rnd() * .35, color: '#ff9a3c' })); s.userData.o = s.material.opacity; lamps.push(s); s.position.set(Math.cos(a) * r, -3 + rnd() * 13, Math.sin(a) * r); s.scale.setScalar(.45 + rnd() * .75); if (s.position.z > 0 || Math.abs(s.position.x) > 8) still.add(s); } // none behind the mascot and the name
 
   const key = new THREE.DirectionalLight('#ffd9ab', 2.75); key.position.set(-6, 10.5, 5.2); key.castShadow = true; key.shadow.mapSize.setScalar(phone ? 1024 : 2048);
   Object.assign(key.shadow.camera, { left: -9, right: 9, top: 10, bottom: -9, near: 1, far: 34 }); key.shadow.bias = -.0004; key.shadow.normalBias = .025; key.shadow.radius = 2.6; still.add(key, key.target);
@@ -145,8 +145,11 @@ export async function createWorld(canvas) {
   // the table and its mascot turn round while the camera stays: the camera goes round together with the lights, the lamps and the floor
   let turned = 0, turnedWas = 0; const UP = V(0, 1, 0);
   let shake = 0; const kick = k => { if (!calm) shake = Math.min(1.6, shake + k); };
+  let film = null; // somebody else holds the camera (the podium): only layer 1 is seen, with the same sky, floor and lights
+  still.traverse(o => o.layers.enable(1)); heaven.layers.enable(1);
   function place(t, dt) {
     glide(dt); shake *= Math.exp(-dt * 9);
+    if (film) { film(cam, W, H, t, shake); still.rotation.y = scene.environmentRotation.y = 0; picture.spin = 0; heaven.position.copy(cam.position).multiplyScalar(Math.max(0, 1 - 30 / Math.max(30, cam.position.length()))); cam.updateMatrixWorld(); return; }
     mix += (want - mix) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - mix) < .001) mix = want;
     const a = duel ? views.side : near ? views.face : views.seat, b = views.top, k = smooth(mix), e = now ? 1 - Math.exp(-dt * 7) : 1, sway = calm || !api.sways ? 0 : (1 - k) * .012;
     now ||= { look: V(0, 0, 0), yaw: 0, pitch: 0, d: 0, ox: 0, oy: 0 };
@@ -166,6 +169,6 @@ export async function createWorld(canvas) {
   const toScreen = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H }; };
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(V(0, 1, 0), 0);
   const toBoard = (x, y) => { ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), cam); return ray.ray.intersectPlane(plane, V(0, 0, 0)); };
-  const api = { sways: true, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, draw: (moving = true) => { if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
+  const api = { sways: true, lights: { key, sun, rim, sky: sky.dim, lamps: k => { for (const s of lamps) s.material.opacity = s.userData.o * k; } }, film: f => { film = f; now = null; cam.layers.set(f ? 1 : 0); }, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, draw: (moving = true) => { if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
   return api;
 }

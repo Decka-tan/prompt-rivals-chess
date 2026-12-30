@@ -11,7 +11,7 @@ export function createArena(on) {
   const player = id => v.players.find(p => p.id === id), faceOf = p => p.kind === 'bot' ? on.modelOf(p.face, on.tierOf(p.elo)) : p.kind === 'agent' ? on.bodyFor(p.name) : p.face, host = () => !!me?.key, inIt = () => !!me?.token && v?.players.some(p => p.id === me.id);
   const FORMAT = { duel: () => 'Duel', cup: () => t('Cup', 'Cup'), league: () => t('Liga', 'League') };
   function roundName(r) { if (v.format === 'duel') return 'Duel'; if (v.format === 'league') return `${t('Babak', 'Round')} ${r + 1}`; const left = v.rounds.length - r; return left === 1 ? 'Final' : left === 2 ? 'Semifinal' : left === 3 ? t('Perempat final', 'Quarter-final') : t('16 besar', 'Round of 16'); }
-  const labelOf = m => roundName(m.round) + (m.no > 1 ? `, game ${m.no}` : ''), keyOf = m => `${v.edition}.${m.id}.${m.no}`, live = () => v?.matches.filter(m => m.state === 'live') || [], own = () => inIt() && live().find(m => m.w === me.id || m.b === me.id);
+  const labelOf = m => (m.bronze ? t('Perebutan juara 3', 'Third place') : roundName(m.round)) + (m.no > 1 ? `, game ${m.no}` : ''), keyOf = m => `${v.edition}.${m.id}.${m.no}`, live = () => v?.matches.filter(m => m.state === 'live') || [], own = () => inIt() && live().find(m => m.w === me.id || m.b === me.id);
   const tell = s => { note = s; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = ''; draw(); }, 5000); draw(); };
   const WHY = { 403: ['Gak boleh', 'Not allowed'], 404: ['Kodenya gak ketemu', 'No such code'], 409: ['Udah penuh atau udah mulai', 'Full, or already started'], 429: ['Kebanyakan salah, tunggu semenit', 'Too many wrong tries, wait a minute'], 503: ['Server lagi penuh', 'The server is full'] };
   async function call(what, body = {}) { // body goes with the code and with what proves who we are
@@ -20,7 +20,7 @@ export function createArena(on) {
   const quiet = p => p.catch(() => {}), remember = () => on.keep(ME, me);
 
   // ---------- the state comes in
-  function take(n) { if (v && n.code === v.code && n.version < v.version) return; v = n; got = performance.now(); room?.news(); draw(); auto(); on.says(); }
+  function take(n) { if (v && n.code === v.code && n.version < v.version) return; v = n; got = performance.now(); if (v.state === 'live') saw = v.edition + v.code; room?.news(); draw(); auto(); on.says(); }
   function auto() { // a new game: mine always, in a show everybody watches the same one
     if (off || !['arena', 'play'].includes(on.here())) return; const m = own() || (v.show && live()[0]); if (m && keyOf(m) !== api.shown) enter(m);
   }
@@ -79,11 +79,11 @@ export function createArena(on) {
   }
   const scoreOf = (m, id) => { let s = 0, any = false; for (const g of m.games) { any = true; s += !g.top ? .5 : g[g.top] === id ? 1 : 0; } return any ? String(s).replace('.5', '½').replace(/^0½/, '½') : ''; };
   function tie(m) { // one match of the bracket
-    const d = el('button', undefined, `tie ${m.state}`); d.type = 'button'; const rows = ['w', 'b'].map(c => { const p = m[c] && player(m[c]), r = el('span', undefined, m.state === 'done' && m.top === c ? 'top' : m.state === 'done' && m.top ? 'out' : ''); r.append(pic(p), el('b', p ? p.name : m.why === 'bye' ? t('Langsung lolos', 'Bye') : m.from ? t('Pemenang', 'Winner') : '?'), el('em', m.why === 'bye' ? '' : scoreOf(m, m[c]))); if (!p) r.classList.add('none'); return r; });
+    const d = el('button', undefined, `tie ${m.state}`); d.type = 'button'; const rows = ['w', 'b'].map(c => { const p = m[c] && player(m[c]), r = el('span', undefined, m.state === 'done' && m.top === c ? 'top' : m.state === 'done' && m.top ? 'out' : ''); r.append(pic(p), el('b', p ? p.name : m.why === 'bye' ? t('Langsung lolos', 'Bye') : m.bronze ? t('Kalah semifinal', 'Semifinal loser') : m.from ? t('Pemenang', 'Winner') : '?'), el('em', m.why === 'bye' ? '' : scoreOf(m, m[c]))); if (!p) r.classList.add('none'); return r; });
     d.append(...rows); if (m.state === 'live') { d.append(el('small', own()?.id === m.id ? t('Main', 'Play') : t('Nonton', 'Watch'))); d.onclick = () => { on.play('pick'); enter(m); }; } else d.disabled = true;
     if (!edit || m.state !== 'live') return d; const w = el('div', undefined, 'fix'); w.append(d, ...['w', 'b'].map(c => btn(t(`${player(m[c]).name} kalah`, `${player(m[c]).name} loses`), () => call('decide', { match: m.id, lost: c })))); return w;
   }
-  function bracket() { const d = el('div', undefined, 'bracket'); d.append(...v.rounds.map((ids, r) => { const c = el('div'); c.append(el('h3', roundName(r)), ...ids.map(id => tie(v.matches.find(m => m.id === id)))); return c; })); return d; }
+  function bracket() { const d = el('div', undefined, 'bracket'); d.append(...v.rounds.map((ids, r) => { const c = el('div'); const ms = ids.map(id => v.matches.find(m => m.id === id)); c.append(el('h3', roundName(r)), ...ms.filter(m => !m.bronze).map(tie), ...ms.filter(m => m.bronze).map(m => { const b = el('div', undefined, 'bronze'); b.append(el('h4', t('Juara 3', 'Third place')), tie(m)); return b; })); return c; })); return d; }
   function league() {
     const tb = el('table'), hr = el('tr'); hr.append(el('th', '#'), el('th', t('Pemain', 'Player')), el('th', t('Main', 'Played')), el('th', t('Menang', 'Won')), el('th', t('Seri', 'Drawn')), el('th', t('Kalah', 'Lost')), el('th', t('Poin', 'Points'))); tb.append(hr, ...v.table.map((x, i) => { const p = player(x.id), tr = el('tr', undefined, p.id === me?.id ? 'me' : ''), n = el('td'); n.append(pic(p), el('b', p.name)); tr.append(el('td', i + 1), n, el('td', x.played), el('td', x.w), el('td', x.d), el('td', x.l), el('td', String(x.points).replace('.5', '½').replace(/^0½/, '½'))); return tr; }));
     const wrap = el('div', undefined, 'league'), s = el('div', undefined, 'scroll'); s.append(tb); wrap.append(s, bracket()); return wrap;
@@ -97,11 +97,17 @@ export function createArena(on) {
     sub.textContent = words(); sub.className = note || off ? 'note' : ''; if (next) ticker = setInterval(() => { sub.textContent = words(); }, 500); head.append(h);
     if (v) { const c = el('div', undefined, 'code'); c.append(el('small', t('Kode', 'Code')), el('b', v.code)); head.append(c); }
     const main = el('div', undefined, 'main'), foot = el('footer'); main.append(...(!v ? gate() : v.state === 'lobby' ? lobby() : [v.format === 'league' ? league() : bracket()]));
-    if (v) { const m = own(); if (m) foot.append(btn(t('Lanjut main', 'Back to the game'), () => enter(m), 'go')); else if (v.state === 'live' && live().length === 1) foot.append(btn(t('Nonton', 'Watch'), () => enter(live()[0]), 'go')); if (over && host()) foot.append(btn(t('Main lagi', 'Play again'), () => call('again'), 'go')); if (host() && v.state === 'live') foot.append(btn(edit ? t('Kelar', 'Done') : t('Atur', 'Manage'), () => { edit = !edit; draw(); })); let sure = 0; const q = el('button', host() ? t('Tutup', 'Close') : t('Keluar', 'Leave')); q.type = 'button'; q.onclick = () => { if (!sure && v?.state !== 'over') { q.textContent = t('Yakin?', 'Sure?'); sure = setTimeout(() => { sure = 0; q.textContent = host() ? t('Tutup', 'Close') : t('Keluar', 'Leave'); }, 2500); return; } clearTimeout(sure); quit(); }; foot.append(q); }
+    if (v) { const m = own(); if (m) foot.append(btn(t('Lanjut main', 'Back to the game'), () => enter(m), 'go')); else if (v.state === 'live' && live().length === 1) foot.append(btn(t('Nonton', 'Watch'), () => enter(live()[0]), 'go')); if (over && host()) foot.append(btn(t('Main lagi', 'Play again'), () => call('again'), 'go')); if (over && v.podium?.length === 3 && !on.calm) foot.append(btn(t('Putar ulang', 'Watch again'), () => ceremony(false))); if (host() && v.state === 'live') foot.append(btn(edit ? t('Kelar', 'Done') : t('Atur', 'Manage'), () => { edit = !edit; draw(); })); let sure = 0; const q = el('button', host() ? t('Tutup', 'Close') : t('Keluar', 'Leave')); q.type = 'button'; q.onclick = () => { if (!sure && v?.state !== 'over') { q.textContent = t('Yakin?', 'Sure?'); sure = setTimeout(() => { sure = 0; q.textContent = host() ? t('Tutup', 'Close') : t('Keluar', 'Leave'); }, 2500); return; } clearTimeout(sure); quit(); }; foot.append(q); }
     root.replaceChildren(back, head, main, ...(foot.children.length ? [foot] : [])); const sc = root.querySelector('.scroll,.bracket'); if (sc) sc.scrollLeft = at || (v.state === 'live' && v.format === 'cup' ? (v.matches.find(m => m.state !== 'done')?.round || 0) * 200 : 0); if (typing) [...root.querySelectorAll('input')].find(i => i.placeholder === typing)?.focus();
-    if (champ && cheered !== v.edition + v.code) { cheered = v.edition + v.code; on.champion(faceOf(champ)); on.play('win'); }
+    const top = over && v.podium?.length === 3; if (!over) on.podium(null);
+    if (champ && cheered !== v.edition + v.code) { cheered = v.edition + v.code; if (top) ceremony(saw !== cheered); else { on.champion(faceOf(champ)); on.play('win'); } }
   }
-  let cheered = '';
+  let cheered = '', saw = ''; // saw = we were here while it was played, so the film may run; after a reload only its last picture
+  function ceremony(still) {
+    const beat = id => v.matches.filter(m => m.top && m[m.top] === id && m.why !== 'bye').map(m => player(m[m.top === 'w' ? 'b' : 'w']).name), row = id => v.table?.find(r => r.id === id), pts = n => String(n).replace('.5', '½').replace(/^0½/, '½');
+    const line = (id, i) => { if (v.format === 'league') { const r = row(id); return `${pts(r.points)} ${t('poin', 'points')}, ${t(`menang ${r.w} dari ${r.played}`, `won ${r.w} of ${r.played}`)}`; } const l = beat(id); return i === 1 ? t(`Kalah di final lawan ${player(v.podium[0]).name}`, `Lost the final to ${player(v.podium[0]).name}`) : l.length ? `${t('Ngalahin', 'Beat')} ${l.join(', ')}` : t('Sampai semifinal', 'Reached the semifinal'); };
+    on.podium(v.podium.map((id, i) => ({ id: faceOf(player(id)), name: player(id).name, line: line(id, i) })), { still, format: FORMAT[v.format]() });
+  }
 
   const api = {
     shown: '', draw, get code() { return me?.code; }, get view() { return v; }, get me() { return me; }, form,

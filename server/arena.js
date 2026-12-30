@@ -51,13 +51,19 @@ export function start(a) {
     // the strongest are kept apart: mascots by ELO, everybody else in the order they came, spread between them
     let size = 2; while (size < n) size *= 2; const rank = [...a.players].sort((x, y) => (y.elo ?? 1500) - (x.elo ?? 1500)).map(p => p.id), order = seeds(size).map(s => rank[s - 1] ?? null); let row = [];
     for (let i = 0; i < size; i += 2) row.push(match(a, 0, order[i], order[i + 1])); a.rounds.push(row.map(m => m.id));
-    for (let r = 1; row.length > 1; r++) { const up = []; for (let i = 0; i < row.length; i += 2) up.push(match(a, r, null, null, [row[i].id, row[i + 1].id])); row = up; a.rounds.push(row.map(m => m.id)); }
+    for (let r = 1; row.length > 1; r++) { const up = [], semis = row; if (row.length === 2 && n > 3) up.push(Object.assign(match(a, r, null, null, row.map(m => m.id)), { bronze: true })); /* the two who lost the semifinals play for third place, before the final */ for (let i = 0; i < semis.length; i += 2) up.push(match(a, r, null, null, [semis[i].id, semis[i + 1].id])); row = up.filter(m => !m.bronze); a.rounds.push(up.map(m => m.id)); }
     for (const id of a.rounds[0]) { const m = get(a, id); if (m.w === null || m.b === null) { m.state = 'done'; m.why = 'bye'; m.top = m.w === null ? 'b' : 'w'; climb(a, m); } }
   }
   a.state = 'live'; next(a, true); wake(a); return view(a);
 }
 const get = (a, id) => a.matches.find(m => m.id === id), who = (a, id) => a.players.find(p => p.id === id);
-function climb(a, m) { const up = a.matches.find(x => x.from?.includes(m.id)); if (up) up[up.from[0] === m.id ? 'w' : 'b'] = m[m.top]; }
+function climb(a, m) { for (const up of a.matches.filter(x => x.from?.includes(m.id))) up[up.from[0] === m.id ? 'w' : 'b'] = m[up.bronze ? other(m.top) : m.top]; }
+/** First, second and third (as many as there are) once it is over */
+export function podium(a) {
+  if (a.state !== 'over' || a.format === 'duel') return null; if (a.format === 'league') return table(a).slice(0, 3).map(x => x.id);
+  const last = a.matches.at(-1), third = a.matches.find(m => m.bronze), semi = a.matches.find(m => last.from?.includes(m.id) && m.why !== 'bye'); // three players: one semifinal had a bye, the loser of the other one is third
+  return [last[last.top], last[other(last.top)], third ? third[third.top] : semi && semi[other(semi.top)]].filter(Boolean);
+}
 /** Starts what can start: everything of the round, or one game after the other for a show */
 function next(a, first = false) {
   if (a.state !== 'live') return; const live = a.matches.filter(m => m.state === 'live'); if (a.show && live.length) return;
@@ -105,8 +111,8 @@ export function again(a) { if (a.state !== 'over') throw new Refused(409, 'It is
 // ---------- what everybody may see
 export function view(a) {
   const now = Date.now();
-  return { version: a.version, code: a.code, format: a.format, time: a.time, show: a.show, state: a.state, edition: a.edition, max: FORMATS[a.format], champion: a.champion, rest: a.pause ? Math.max(0, a.resume - now) / 1000 : 0, players: a.players.map(({ id, kind, name, face, elo, gone }) => ({ id, kind, name, face, elo, gone: !!gone })), rounds: a.rounds, table: a.format === 'league' && a.state !== 'lobby' ? table(a) : null,
-    matches: a.matches.map(m => { const n = plies(m), run = m.state === 'live' && m.clock && n >= 2, c = m.chess.turn(), used = Math.max(0, now - m.since) / 1000; return { id: m.id, round: m.round, w: m.w, b: m.b, from: m.from, state: m.state, no: m.no, top: m.top, why: m.why, lost: m.lost, offer: m.offer, games: m.games, moves: m.chess.history({ verbose: true }).map(v => v.lan), says: m.says, clock: m.clock && { id: m.clock.id, w: m.clock.w, b: m.clock.b, ...(run && { [c]: Math.max(0, m.clock[c] - used) }), wait: run ? Math.max(0, m.since - now) / 1000 : 0 } }; }) };
+  return { version: a.version, code: a.code, format: a.format, time: a.time, show: a.show, state: a.state, edition: a.edition, max: FORMATS[a.format], champion: a.champion, podium: podium(a), rest: a.pause ? Math.max(0, a.resume - now) / 1000 : 0, players: a.players.map(({ id, kind, name, face, elo, gone }) => ({ id, kind, name, face, elo, gone: !!gone })), rounds: a.rounds, table: a.format === 'league' && a.state !== 'lobby' ? table(a) : null,
+    matches: a.matches.map(m => { const n = plies(m), run = m.state === 'live' && m.clock && n >= 2, c = m.chess.turn(), used = Math.max(0, now - m.since) / 1000; return { id: m.id, round: m.round, bronze: !!m.bronze, w: m.w, b: m.b, from: m.from, state: m.state, no: m.no, top: m.top, why: m.why, lost: m.lost, offer: m.offer, games: m.games, moves: m.chess.history({ verbose: true }).map(v => v.lan), says: m.says, clock: m.clock && { id: m.clock.id, w: m.clock.w, b: m.clock.b, ...(run && { [c]: Math.max(0, m.clock[c] - used) }), wait: run ? Math.max(0, m.since - now) / 1000 : 0 } }; }) };
 }
 export async function wait(a, seen, signal) { if (seen === a.version) await sleep(a, 20e3, signal); return view(a); }
 

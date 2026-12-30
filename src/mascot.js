@@ -21,6 +21,7 @@ const POSE = {
   watch: { w: [.16, -1.36, .92], f: [-1, .06, .12], n: [0, -1, .15], pole: [1, -.5, .1], c: HAND.fist },
   show: { w: [.72, -.58, .98], f: [-.22, -.12, .96], n: [0, -.98, -.12], pole: [1, -.2, -.3], c: HAND.flat },
   clap: { w: [.20, -1.32, .98], f: [-.12, .62, .78], n: [-1, 0, -.12], pole: [1, -.7, -.1], c: HAND.flat },
+  hang: { w: [.86, -2.42, .30], f: [.10, -1, .22], n: [-1, -.05, 0], pole: [.7, -.2, -1], c: [[.3, .35], [.34, .4], [.38, .44], [.42, .48], [.2, .2]] }, lift: { w: [1.20, -.52, .62], f: [-.12, .06, 1], n: [-1, .08, -.1], pole: [1, -.8, -.2], c: [[1.15, 1.2], [1.15, 1.2], [1.2, 1.25], [1.2, 1.3], [.7, .7]] },
   shrug: { w: [1.06, -1.42, .62], f: [.72, .16, .68], n: [0, 1, -.12], pole: [.8, -1, -.3], c: HAND.flat },
 };
 const LASTS = { come: 1.9, drum: 2.2, wag: 1.8, watch: 1.9, clap: 1.8, shrug: 1.7, show: 2.4 }; // short acts, then back to idle
@@ -49,6 +50,13 @@ export function createMascot(world, model, id, flip = false) {
     const flat = add(new THREE.CapsuleGeometry(.175, .31, 5, 20), sole, foot, 0, -.37, .14); flat.rotation.x = Math.PI / 2; flat.scale.set(1.04, 1, .32);
     return { s, thigh, shin, foot };
   });
+
+  // trousers and a belt over the lower edge of the shirt: at the table nobody sees that edge, on the podium everybody does
+  let waist = null; function belt() {
+    const g = model.geo('rompi'); g.computeBoundingBox(); const { min, max } = g.boundingBox, w = (max.x - min.x) / 2 * 1.03, d = (max.z - min.z) / 2 * 1.05, y = min.y, x = (max.x + min.x) / 2, z = (max.z + min.z) / 2; waist = new THREE.Group(); waist.position.set(x, y, z); body.add(waist);
+    const round = (h, k) => { const c = new THREE.CylinderGeometry(1, .9, h, 48, 1), p = c.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), q = Math.hypot(p.getX(i), p.getZ(i)), f = q && q / (Math.abs(Math.cos(a)) ** 2.8 + Math.abs(Math.sin(a)) ** 2.8) ** (1 / 2.8); p.setX(i, Math.cos(a) * f * w * k); p.setZ(i, Math.sin(a) * f * d * k); } c.computeVertexNormals(); return c; };
+    add(round(.36, 1), cloth, waist, 0, -.15); add(round(.13, 1.035), leather, waist, 0, .03); add(new THREE.BoxGeometry(.2, .15, .04), mat({ color: '#ffc62e', roughness: .25, metalness: .8 }), waist, 0, .03, d * 1.04);
+  }
 
   // head, outfit and seat
   const anim = []; if (look.small) neck.scale.setScalar(look.small); dress(id.split(':')[0], { look, add, all, body, head, SIZE, HOME, FLOOR, anim });
@@ -130,6 +138,7 @@ export function createMascot(world, model, id, flip = false) {
   const free = () => { hand.want = 0; hand.grip = 0; };
 
   let trophy = null; const won = o => { if (trophy) all.remove(trophy); trophy = o; if (o) { o.visible = false; all.add(o); } };
+  let tall = false; // standing on the podium instead of sitting at the table
   let mood = 'idle', since = 0, target = null; const H = { yaw: 0, pit: .1, rol: 0, y: 0, lean: 0 };
   function set(m, at = null) { if (m !== mood) since = 0; mood = m; target = at && near(at); if (twin) twin.set(m === 'point' || m === 'show' || m === 'think' ? 'watch' : m); }
   function update(t, dt, focus) {
@@ -138,7 +147,10 @@ export function createMascot(world, model, id, flip = false) {
     let yaw = .10 * Math.sin(t * 1.3) * A, pit = -.30 + .05 * Math.sin(t * 1.9) * A, carried = 0, rol = .07 * Math.sin(t * 1.1) * A, y = .03 * Math.sin(t * 2.2) * A, lean = .03 * Math.sin(t * .8) * A, R = POSE.table, L = POSE.table, fast = 10;
     if (f) { yaw += clamp(Math.atan2(f.x, f.z - HOME.z), -.5, .5) * .8; }
     const pose = (p, o) => ({ ...p, ...o }), curl = (p, fn) => p.c.map((c, i) => i < 4 ? fn(i) : c);
-    if (mood === 'idle' && !hand.want) { const s = stance(calm ? 0 : t); R = s.R; L = s.L; yaw += s.yaw || 0; pit += s.pit || 0; rol += s.rol || 0; lean += s.lean || 0; y += s.y || 0; if (s.hold) carried = s.hold; }
+    if (mood === 'idle' && !tall && !hand.want) { const s = stance(calm ? 0 : t); R = s.R; L = s.L; yaw += s.yaw || 0; pit += s.pit || 0; rol += s.rol || 0; lean += s.lean || 0; y += s.y || 0; if (s.hold) carried = s.hold; }
+    if (tall) { R = L = POSE.hang; pit += .26; }
+    if (tall && mood === 'idle') { const v = Math.sin(t * 1.4) * .04; R = pose(POSE.hang, { w: [.86 + v, -2.42, .30] }); L = pose(POSE.hang, { w: [.86 - v, -2.42, .30] }); rol += .05 * Math.sin(t * .9); }
+    if (mood === 'lift') { const v = Math.abs(Math.sin(since * 5)) * .10 * A; R = pose(POSE.lift, { w: [1.20, -.52 + v, .62] }); L = POSE.up; y += v * .8; rol += .08 * Math.sin(since * 2.5) * A; pit -= .06; fast = 14; } // the winner with the cup
     if (mood === 'think') { R = POSE.chin; pit += .38; rol += .13 + .05 * Math.sin(t * 2.3) * A; lean = .1; L = pose(POSE.table, { c: curl(POSE.table, i => { const v = .1 + .5 * Math.max(0, Math.sin(t * 9 - i * .9)); return [v, v * .6]; }) }); fast = 22; }
     if (mood === 'point' && target) {
       const p = target.clone().sub(HOME).divideScalar(SIZE), w = [clamp(-p.x * .45, -.15, .95), -1.55, 1.28];
@@ -158,10 +170,10 @@ export function createMascot(world, model, id, flip = false) {
     // the hand that carries a piece takes over the body
     hand.k = clamp(hand.k + (hand.want ? 1 / .26 : -1 / .42) * dt); const k = smooth(hand.k), st = stand(hand.s * k, hand.x * k, 0);
     if (hand.want) { y = 0; lean = 0; rol *= .4; yaw *= .5; pit = .12; }
-    const q = 1 - Math.exp(-dt * 8); H.yaw = lerp(H.yaw, yaw, q); H.pit = lerp(H.pit, pit, q); H.rol = lerp(H.rol, rol, q); H.y = lerp(H.y, y, mood === 'cheer' ? 1 - Math.exp(-dt * 25) : q); H.lean = lerp(H.lean, lean, q);
+    const q = 1 - Math.exp(-dt * 8); H.yaw = lerp(H.yaw, yaw, q); H.pit = lerp(H.pit, pit, q); H.rol = lerp(H.rol, rol, q); H.y = lerp(H.y, y, mood === 'cheer' || mood === 'lift' ? 1 - Math.exp(-dt * 25) : q); H.lean = lerp(H.lean, lean, q);
     neck.rotation.set(H.pit - st.a * .62, H.yaw, H.rol, 'YXZ');
     const b = stand(hand.s * k, hand.x * k, H.lean * (1 - k)); body.rotation.set(b.a, H.yaw * .15 * (1 - k), H.rol * .25 * (1 - k), 'YXZ'); body.position.copy(b.p); body.position.y += H.y * (1 - k);
-    body.updateMatrix(); walk(hand.s * k, hand.x * k / SIZE); const inv = body.matrix.clone().invert(), h = 1 - Math.exp(-dt * fast);
+    if (tall) body.position.y += .80; body.updateMatrix(); walk(tall ? .35 : hand.s * k, hand.x * k / SIZE); const inv = body.matrix.clone().invert(), h = 1 - Math.exp(-dt * fast);
     // a hand on the table stays on the table while the body leans, bounces or stands up
     const local = (A, w, f, n, rest) => ({ ...rest, w: w.applyMatrix4(inv).multiply(V(A.x, 1, 1)).toArray(), f: f.transformDirection(inv).multiply(V(A.x, 1, 1)).toArray(), n: n.transformDirection(inv).multiply(V(A.x, 1, 1)).toArray() });
     const own = (A, a) => V(a[0] * A.x, a[1], a[2]);
@@ -183,5 +195,5 @@ export function createMascot(world, model, id, flip = false) {
     for (const f of anim) f(t); twin?.update(t + 1.7, dt, focus);
   }
   const held = (A = hand.arm) => { root.updateMatrixWorld(true); const m = A.bones[2]; return V(pinch.x * -A.x, pinch.y, pinch.z).applyMatrix4(m.matrixWorld); }; // for the test: where the pinch point really is
-  return { id, set, won, get hasTrophy() { return !!trophy; }, update, plan, reach, free, hand, held, root, show: on => { all.visible = on; twin?.show(on); }, name: look.name, twin, get mood() { return mood; } };
+  return { id, set, won, all, palm: arms.r.bones[2], stand: on => { tall = on; if (on && !waist) belt(); if (waist) waist.visible = on; }, get hasTrophy() { return !!trophy; }, update, plan, reach, free, hand, held, root, show: on => { all.visible = on; twin?.show(on); }, name: look.name, twin, get mood() { return mood; } };
 }

@@ -63,7 +63,7 @@ export function createFrame(R, scene, cam, quality) {
   function size(w, h) { W = Math.round(w); H = Math.round(h); if (!q) return; main.setSize(W, H); for (const a of ao) a.setSize(W >> 1, H >> 1); mirror.setSize(W >> 1, H >> 1); bloom.setSize(W >> 1, H >> 1); aoMat.uniforms.px.value.set(2 / W, 2 / H); }
   function draw() {
     glass.visible = q > 1; if (!q) { R.setRenderTarget(null); R.render(scene, cam); return; }
-    if (q > 1) reflect();
+    if (q > 1 && cam.layers.isEnabled(0)) reflect();
     R.setRenderTarget(main); R.clear(); R.render(scene, cam); const info = [R.info.render.calls, R.info.render.triangles];
     aoMat.uniforms.P.value.copy(cam.projectionMatrix); aoMat.uniforms.I.value.copy(cam.projectionMatrixInverse); pass(aoMat, ao[0]); blur.uniforms.t.value = ao[0].texture; pass(blur, ao[1]);
     bloom.render(R, null, main, 0, false); const blurred = Math.abs(spin) > .004; if (blurred) {

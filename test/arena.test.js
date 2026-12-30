@@ -40,17 +40,17 @@ test('a duel of two people: draw offers, a move says no, resigning, then once mo
 });
 test('a cup of five: byes, a draw is played again, Black goes through in the third game, and it ends with one champion', async () => {
   const { code, key } = await post('open', { format: 'cup', show: false }), p = []; for (const n of ['A', 'B', 'C', 'D', 'E']) p.push(await post('join', { code, name: n }));
-  let v = await post('start', { code, key }); assert.deepEqual(v.rounds.map(r => r.length), [4, 2, 1]); const first = v.matches.filter(m => m.round === 0); assert.equal(first.filter(m => m.why === 'bye').length, 3); const m = first.find(m => m.state === 'live'), b0 = m.b;
+  let v = await post('start', { code, key }); assert.deepEqual(v.rounds.map(r => r.length), [4, 2, 2]); const first = v.matches.filter(m => m.round === 0); assert.equal(first.filter(m => m.why === 'bye').length, 3); const m = first.find(m => m.state === 'live'), b0 = m.b;
   await play(code, m.id, p, DRAW); v = await until(code, v => v.matches.find(x => x.id === m.id).state === 'live'); let x = v.matches.find(x => x.id === m.id); assert.equal(x.w, b0, 'other colours'); assert.equal(x.games[0].why, 'draw');
   await play(code, m.id, p, DRAW); await until(code, v => v.matches.find(x => x.id === m.id).no === 3 && v.matches.find(x => x.id === m.id).state === 'live'); await play(code, m.id, p, DRAW);
   v = await until(code, v => v.matches.filter(m => m.round === 1 && m.state === 'live').length === 2); x = v.matches.find(x => x.id === m.id); assert.deepEqual([x.top, x.games.length, x.b], ['b', 3, b0]); assert.ok(v.matches.some(m => m.round === 1 && [m.w, m.b].includes(b0)), 'the winner climbs');
-  for (const m of v.matches.filter(m => m.round === 1)) await play(code, m.id, p, FOOL); v = await until(code, v => v.matches.at(-1).state === 'live'); const last = v.matches.at(-1); await play(code, last.id, p, FOOL);
-  v = await until(code, v => v.state === 'over'); assert.equal(v.champion, last.b);
+  for (const m of v.matches.filter(m => m.round === 1)) await play(code, m.id, p, FOOL); v = await until(code, v => v.matches.at(-1).state === 'live'); const last = v.matches.at(-1), third = v.matches.find(m => m.bronze), lost = v.matches.filter(m => m.round === 1).map(m => m.w); assert.deepEqual([third.w, third.b], lost, 'both semifinal losers play for third place'); assert.equal(v.podium, null);
+  await play(code, third.id, p, FOOL); await play(code, last.id, p, FOOL); v = await until(code, v => v.state === 'over'); assert.equal(v.champion, last.b); assert.deepEqual(v.podium, [last.b, last.w, third.b]);
 });
 test('a league: points and order', async () => {
   const { code, key } = await post('open', { format: 'league', show: false }), p = []; for (const n of ['A', 'B', 'C']) p.push(await post('join', { code, name: n })); let v = await post('start', { code, key }); assert.equal(v.matches.length, 3);
   for (let i = 0; i < 3; i++) { v = await until(code, v => v.matches.some(m => m.state === 'live')); const m = v.matches.find(m => m.state === 'live'); await play(code, m.id, p, i ? FOOL : DRAW); }
-  v = await until(code, v => v.state === 'over'); assert.equal(v.table.reduce((s, r) => s + r.points, 0), 3); assert.equal(v.champion, v.table[0].id); assert.ok(v.table.every((r, i, l) => !i || r.points <= l[i - 1].points)); assert.ok(v.table.every(r => r.played === 2));
+  v = await until(code, v => v.state === 'over'); assert.equal(v.table.reduce((s, r) => s + r.points, 0), 3); assert.equal(v.champion, v.table[0].id); assert.deepEqual(v.podium, v.table.map(r => r.id)); assert.ok(v.table.every((r, i, l) => !i || r.points <= l[i - 1].points)); assert.ok(v.table.every(r => r.played === 2));
 });
 test('the clock: the first moves are free, then time runs out and the other one wins', async () => {
   const { code, key } = await post('open', { format: 'duel', time: 'm10' }), p = [await post('join', { code, name: 'A' }), await post('join', { code, name: 'B' })]; await post('start', { code, key }); await play(code, 1, p, 'e2e4 e7e5'); let v = await post('wait', { code, seen: -1 });
@@ -61,11 +61,16 @@ test('a person, an agent and two mascots play a whole cup', async () => {
   await post('bot', { code, key, foe: 'qwen', name: 'Flash', elo: 100 }); await post('bot', { code, key, foe: 'glm', name: 'GLM', elo: 400 }); await post('start', { code, key });
   const agent = (async () => { for (;;) { const t = await a.call('wait_for_turn', { seat: s.seat, seconds: 20 }); if (t.error || t.status === 'tournament_over') return t; if (t.status === 'your_turn') await a.call('play_move', { seat: s.seat, move: t.legal_moves.find(m => m.includes('#')) || t.legal_moves.find(m => m.includes('x')) || t.legal_moves[t.moves_so_far.length % t.legal_moves.length], say: 'jalan' }); } })();
   const v = await until(code, v => { for (const m of v.matches) if (m.state === 'live' && (m.w === human.id || m.b === human.id)) { const c = new Chess(); for (const x of m.moves) c.move({ from: x.slice(0, 2), to: x.slice(2, 4), promotion: x[4] }); if (m[c.turn()] === human.id) raw(m.moves.length > 8 ? 'resign' : 'move', { code, token: human.token, match: m.id, move: c.moves({ verbose: true })[0].lan, count: m.moves.length }); } return v.state === 'over'; }, 100000);
-  assert.ok(v.champion); assert.equal(v.matches.length, 3); assert.ok(v.matches.every(m => m.state === 'done')); const end = await agent; assert.equal(end.status, 'tournament_over'); assert.ok(end.champion); await a.c.close();
+  assert.ok(v.champion); assert.equal(v.matches.length, 4); assert.equal(new Set(v.podium).size, 3); assert.equal(v.podium[0], v.champion); assert.ok(v.matches.every(m => m.state === 'done')); const end = await agent; assert.equal(end.status, 'tournament_over'); assert.ok(end.champion); await a.c.close();
 });
 test('somebody who leaves loses, and the cup goes on', async () => {
   const { code, key } = await post('open', { format: 'cup', show: false }), p = []; for (const n of ['A', 'B', 'C', 'D']) p.push(await post('join', { code, name: n })); let v = await post('start', { code, key }); const m = v.matches[0], out = p.find(x => x.id === m.w); await post('leave', { code, token: out.token });
-  v = await post('wait', { code, seen: -1 }); assert.deepEqual([v.matches[0].why, v.matches[0].top], ['gone', 'b']); v = await post('decide', { code, key, match: 2, lost: 'b' }); v = await until(code, v => v.matches[2].state === 'live'); assert.deepEqual([v.matches[2].w, v.matches[2].b], [m.b, v.matches[1].w]);
+  v = await post('wait', { code, seen: -1 }); assert.deepEqual([v.matches[0].why, v.matches[0].top], ['gone', 'b']); v = await post('decide', { code, key, match: 2, lost: 'b' }); v = await until(code, v => v.matches[3].state === 'live'); assert.deepEqual([v.matches[3].w, v.matches[3].b], [m.b, v.matches[1].w]);
+  assert.deepEqual([v.matches[2].bronze, v.matches[2].state, v.matches[2].why, v.matches[2].top], [true, 'done', 'gone', 'b'], 'who left does not get third place');
+});
+test('a cup of three: the one who lost the semifinal is third', async () => {
+  const { code, key } = await post('open', { format: 'cup', show: false }), p = []; for (const n of ['A', 'B', 'C']) p.push(await post('join', { code, name: n })); let v = await post('start', { code, key }); assert.equal(v.matches.length, 3);
+  const semi = v.matches.find(m => m.state === 'live'); await play(code, semi.id, p, FOOL); v = await until(code, v => v.matches[2].state === 'live'); const last = v.matches[2]; await play(code, last.id, p, FOOL); v = await until(code, v => v.state === 'over'); assert.deepEqual(v.podium, [last.b, last.w, semi.w]);
 });
 test('bad requests are refused', async () => {
   for (const bad of [{ format: 'x' }, { format: ['cup'] }, { format: '__proto__' }, { time: '9|9' }, { time: 5 }]) assert.equal((await raw('open', bad)).status, 422, JSON.stringify(bad));

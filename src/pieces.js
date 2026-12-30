@@ -80,7 +80,7 @@ export function createPieces(world, model) {
       p.eyes.scale.set(1 + .12 * p.fear, p.shut ? .09 : Math.max(.1, blink) * big, 1 + .02 * p.fear);
     }
   }
-  return { pieces, make, prop, drop, update };
+  return { pieces, make, prop, drop, update, GEO, EYES, M };
 }
 
 // Glowing squares, move dots, smoke and stars

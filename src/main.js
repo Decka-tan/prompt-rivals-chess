@@ -10,6 +10,7 @@ import { warmUp, engineMove, guideMove, openRoom, standings } from './brain.js';
 import { createArena } from './arena.js';
 import { ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, TOP, tierOf, splitName, INTRO, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
 import { addGame, oldRecords, long, pace } from './record.js';
+import { createPodium } from './podium.js';
 import { createCaptures } from './captures.js';
 import { createLife } from './life.js';
 import { play, unlock, setSound, setMusic, musicNow } from './sound.js';
@@ -397,7 +398,7 @@ $('look').onclick = () => { cardAway(); life.endFinale(); world.home(); }; $('ch
 
 // ---------- screens: title, pick (who and how strong), play. Wide screens get their own layout: menu on the left, game panel on the right
 const wide = matchMedia('(min-width:900px) and (min-height:560px) and (min-aspect-ratio:11/10)');
-function screen(name) { setMusic(name === 'play' ? game?.quest === 'boss' ? .3 : .2 : .5, .8); document.body.dataset.screen = name; $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('arena').hidden = name !== 'arena'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
+function screen(name) { setMusic(name === 'play' ? game?.quest === 'boss' ? .3 : .2 : .5, .8); document.body.dataset.screen = name; if (name !== 'arena') endCeremony(); $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('arena').hidden = name !== 'arena'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
 function fitName() { // a long name gets smaller letters, never a cut
   const h = $('head'); h.style.fontSize = ''; const room = h.clientWidth - 6, r = document.createRange(); r.selectNodeContents(h); const w = r.getBoundingClientRect().width; if (w > room && room > 0) h.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(h).fontSize) * room / w)}px`;
 }
@@ -415,6 +416,7 @@ function dressUp() { sides = sidesOf(); sit(opp().foe, duel() ? sides.w.foe : nu
 function plate() { const e = $('foe'); e.className = duel() ? 'two' : ''; document.body.classList.toggle('duel', duel()); const o = opp(); e.style.setProperty('--c', tint(o.foe)); e.firstElementChild.replaceChildren(avatar(o.foe)); e.querySelector('b').textContent = duel() ? online() ? room.label : t('Nonton', 'Watching') : o.name; e.querySelector('span').textContent = duel() ? '' : online() ? room.label : o.kind === 'bot' ? `ELO ${game.elo}` : ''; }
 let standing = 0; // seconds this mascot has been on the title. After five of them the table turns and a random other one sits there
 function parade(dt) { if (turning || document.body.dataset.screen !== 'title') { standing = 0; return; } standing += dt; if (standing > 5) { const l = RANK.filter(id => id !== dressed); swap(l[Math.random() * l.length | 0]); } }
+function endCeremony() { if (!honours) return; honours = null; ceremony(null); }
 function title() { // the first screen, and where "Menu" leads; the game underneath stays as it is
   arena?.away(); reset(); leaveOnline(); started = false; trying++; sides = sidesOf(); if (dressed) sit(dressed); else sit(sides.b.foe, null, game.dress); world.setNear(false); sync(new Chess()); toured = false; standing = 0; buildAll();
   const on = going(), at = career.boss ? ORDER.indexOf(career.boss) + 1 : 0; $('resume').hidden = !on; $('resume').lastElementChild.textContent = `${t(...MODE[game.mode])}, ${duel() ? `${sides.w.name} vs ${sides.b.name}` : `${t('lawan', 'against')} ${sides.b.name}`}, ${t('langkah', 'move')} ${Math.ceil((chess.history().length + 1) / 2)}`;
@@ -561,7 +563,17 @@ function serverSays() {
   const g = m.games[room.no - 1]; if (!g || g.plies > chess.history().length || chess.isGameOver() || (busy && !thinking)) return; // the last move is still on its way
   stop({ why: g.why, lost: g.top ? other(g.top) : m.no === room.no ? m.lost : null, top: g.top });
 }
-const arena = createArena({ el, avatar, tint, t, isEn, LOOK, RANK, modelOf, eloOf, tierOf, bodyFor, splitName, timeOf, nameTime: c => c.move ? `${c.move}${t(' dtk', ' s')}` : c.base ? plus(c) : '∞', stored, keep, play, calm, title, enter: enterOnline, says: serverSays, screen: () => { reset(); world.setDuel(false); world.setNear(true); seats[mine]?.show(false); $('bout').hidden = true; started = false; screen('arena'); }, resync: () => { if (!online() || ended) return; const r = room; reset(); room = r; replay(); sync(); started = true; next(null); }, here: () => document.body.dataset.screen, champion: f => { if (mascot !== cast[f + 'b']) swap(f); wait(1.2).then(() => mascot.set('cheer')); } });
+// the ceremony after a cup or a league: the film, its words, then the result over it
+const podium = createPodium(world, model, set, { play, kick: world.kick, music: l => setMusic(l, .4), done: () => { document.body.classList.remove('film'); setMusic(.5, 1.2); measure(); }, part: showPart }); let honours = null;
+function showPart(k) {
+  const box = $('podium'), i = { third: 2, second: 1, first: 0 }[k], cap = box.firstElementChild; box.dataset.part = k; box.hidden = k === 'end'; const p = honours?.list[i]; if (p) box.style.setProperty('--c', tint(p.id));
+  cap.replaceChildren(...(k === 'open' ? [el('small', honours.format), el('h2', t('Tiga besar', 'Top three'))] : p ? [el('b', i + 1), el('h2', p.name), el('p', p.line)] : [])); cap.style.animation = 'none'; cap.offsetWidth; cap.style.animation = '';
+}
+function ceremony(list, { still, format } = {}) {
+  if (!list) { podium.end(); $('podium').hidden = true; document.body.classList.remove('film'); return; } stopTurning(); honours = { list, format }; if (mascot !== cast[list[0].id + 'b'] || dressed !== list[0].id) sit(list[0].id); still ||= calm; document.body.classList.toggle('film', !still); podium.start(list.map(p => ({ ...p, color: tint(p.id) })), still); if (still) { $('podium').hidden = true; play('win'); }
+}
+$('podiumSkip').onclick = () => podium.skip(); addEventListener('keydown', e => { if (!podium.running || !['Escape', ' ', 'Enter'].includes(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); podium.skip(); }, true);
+const arena = createArena({ podium: ceremony, el, avatar, tint, t, isEn, LOOK, RANK, modelOf, eloOf, tierOf, bodyFor, splitName, timeOf, nameTime: c => c.move ? `${c.move}${t(' dtk', ' s')}` : c.base ? plus(c) : '∞', stored, keep, play, calm, title, enter: enterOnline, says: serverSays, screen: () => { reset(); world.setDuel(false); world.setNear(true); seats[mine]?.show(false); $('bout').hidden = true; started = false; screen('arena'); }, resync: () => { if (!online() || ended) return; const r = room; reset(); room = r; replay(); sync(); started = true; next(null); }, here: () => document.body.dataset.screen, champion: f => { if (mascot !== cast[f + 'b']) swap(f); wait(1.2).then(() => mascot.set('cheer')); } });
 function replay() { chess.reset(); for (const m of room.state.moves) chess.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }); } // the server has the moves
 
 // ---------- start
@@ -587,7 +599,7 @@ function tick(raw, draw = true) {
   if (document.body.dataset.screen === 'title' && !toured && !calm) { const w = wide.matches; world.goal.yaw = Math.sin(clock * .22) * (w ? .5 : .28); world.goal.pitch = -.2; world.goal.zoom = w ? .94 : 1.08; }
   if (ended && life.party && !toured && !calm) { world.goal.yaw = .2 * Math.sin(clock * .5); world.goal.zoom = 1.04; }
   // two mascots turn a little to the one who watches
-  if (!calm) parade(dt); tease(dt); const two = started && duel(); mascot.update(clock, dt, focus || (two ? V(5.5, 1.5, -1) : V(0, 0, 3))); if (seats[mine] !== mascot) seats[mine]?.update(clock + 2.3, dt, focus || V(5.5, 1.5, 1)); life.update(clock, dt, focus); set.update(clock, dt, focus); marks.update(clock, dt, s => HEIGHT[pieceAt(s)?.type]); gags.update(dt);
+  if (!calm) parade(dt); tease(dt); const two = started && duel(); mascot.update(clock, dt, focus || (two ? V(5.5, 1.5, -1) : V(0, 0, 3))); if (seats[mine] !== mascot) seats[mine]?.update(clock + 2.3, dt, focus || V(5.5, 1.5, 1)); life.update(clock, dt, focus); set.update(clock, dt, focus); marks.update(clock, dt, s => HEIGHT[pieceAt(s)?.type]); gags.update(dt); podium.update(clock, dt);
   if (started && !ended && game.spent && !room && document.body.dataset.screen === 'play') { const s = Math.min(raw, 1); game.spent.all += s; if (myTurn()) game.spent.me += s; }
   runClock(Math.min(raw, 1)); world.place(clock, dt); if (draw) world.draw(runs.size > 0 || life.moving || !!drag || !!picked);
 }
@@ -600,7 +612,7 @@ if (import.meta.env.DEV) window.__test = { musicNow,
   stage(past) { reset(); chess.reset(); for (const m of past.split(' ').filter(Boolean)) chess.move(m); sync(); paint(); }, commit,
   planOf(m) { const v = chess.moves({ verbose: true }).find(v => v.san === m), y = HEIGHT[v.piece] - .24; return mascot.plan(squarePos(v.from).setY(y), squarePos(v.to).setY(y)); },
   boardOk: () => { const w = chess.board().flat().filter(Boolean).map(p => p.color + p.type + p.square).sort().join(), h = set.pieces.map(p => p.color + p.type + p.sq).sort().join(); return w === h && set.pieces.every(p => p.root.position.distanceTo(squarePos(p.sq)) < .02); },
-  pick, chess, world, set, seats, career, arena, get mine() { return mine; }, get game() { return game; }, get lobby() { return lobby; }, get mascot() { return mascot; }, get room() { return room; }, squarePos, pieceAt,
+  pick, chess, world, set, seats, career, arena, get mine() { return mine; }, get game() { return game; }, get lobby() { return lobby; }, get mascot() { return mascot; }, get room() { return room; }, podium, ceremony, squarePos, pieceAt,
   async step(sec, draw = true) { manual = true; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { tick(1 / 60, draw && i === n - 1); for (let k = 0; k < 6; k++) await null; } },
   state: () => ({ started, busy, ended, picked, dpr: world.dpr, status: $('status').textContent, info: world.picture.draw.info, quality: world.picture.quality, game: { ...game }, sides, thinking }),
 };
