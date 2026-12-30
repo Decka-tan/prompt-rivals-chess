@@ -44,7 +44,9 @@ button:focus-visible{outline:none}button:focus-visible::before{outline:3px solid
 
 /* language */
 #lang{position:fixed;z-index:2;right:16px;top:calc(14px + env(safe-area-inset-top));gap:4px}#lang button{min-height:44px;width:50px;padding:0}
-body[data-screen=play] #lang{display:none}
+#tune{position:fixed;z-index:2;right:128px;top:calc(14px + env(safe-area-inset-top));min-height:44px;width:50px;padding:0;display:grid;place-items:center}
+body[data-screen=play] :is(#lang,#tune){display:none}
+@media(max-width:560px){body[data-screen=title] #tune{right:16px;top:calc(64px + env(safe-area-inset-top))}}
 
 /* title */
 body[data-screen=title] #top,body[data-screen=pick] #top{visibility:hidden}
@@ -163,8 +165,8 @@ body[data-screen=play] #logo{order:2;width:92px;opacity:.9}
 nav{display:flex;gap:7px;width:100%;max-width:460px;padding:0 5px;pointer-events:auto}
 nav button{flex:1;min-width:0;min-height:56px;padding:0;display:grid;place-content:center;justify-items:center;gap:4px;font-size:13px;--slab:var(--ink)}
 nav button:disabled>*{opacity:.42}
-nav [aria-pressed=true]:not(#sound){--slab:var(--cream);color:var(--ink)}
-#sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on{display:none}
+nav [aria-pressed=true]{--slab:var(--cream);color:var(--ink)}
+:is(#sound,#tune) g{display:none}[data-hear=all] .all,[data-hear=fx] .fx,[data-hear=off] .off{display:inline!important}[data-hear=off] svg{opacity:.6}
 #notes{display:none}
 
 /* the result: a band at the top, buttons at the bottom, the party in between */
@@ -193,7 +195,7 @@ dialog i{font:400 44px/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",s
 /* wide screens: words on the left, the cast along the bottom, the game column on the right */
 @media(min-width:900px) and (min-height:560px) and (min-aspect-ratio:11/10){
 :root{--x:clamp(36px,4.2vw,88px)}
-#lang{right:var(--x);top:26px}
+#lang{right:var(--x);top:26px}#tune{right:calc(var(--x) + 112px);top:26px}
 #title{inset:0 auto 0 0;width:min(760px,52vw);justify-content:center;gap:2px;padding:28px 0 28px var(--x);background:linear-gradient(90deg,#120709d9,#1207099e 48%,#0000)}
 #title h1{width:min(680px,38vw,68vh);margin:0 0 clamp(24px,6vh,64px)}
 #title button{width:min(500px,36vw);min-height:0;padding:9px 30px 11px}

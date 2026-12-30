@@ -1,8 +1,17 @@
-// Small wooden sounds made in code, so there are no sound files to load or credit.
-let ac, on = true, noise;
-export const setSound = v => { on = v; };
+// Small wooden sounds made in code, and the song of the channel: "Managing Mischief", Bryan Teoh, FreePD, CC0 (no credit needed).
+import SONG from '../assets/managing-mischief.m4a';
+let ac, on = true, noise, song, vol, music = true, level = .5;
+const loud = (t = .6) => vol?.gain.setTargetAtTime(on && music ? level : 0, ac.currentTime, t);
+// one song, streamed; it goes down under a game and stops while nobody looks or listens
+function sing() { if (!song || !ac) return; if (on && music && !document.hidden) { song.play().catch(() => {}); loud(); } else { loud(.05); song.pause(); } }
+document.addEventListener('visibilitychange', sing);
+export const setSound = (effects, tune) => { on = effects; music = tune; sing(); };
+export const setMusic = (l, t) => { level = l; loud(t); };
+export const musicNow = () => song && { playing: !song.paused, at: song.currentTime, gain: vol.gain.value, level };
 export function unlock() {
   try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch { return; }
+  if (!song) { song = new Audio(SONG); song.loop = true; vol = ac.createGain(); vol.gain.value = 0; ac.createMediaElementSource(song).connect(vol).connect(ac.destination); }
+  if (song.paused) sing();
   if (!noise) { noise = ac.createBuffer(1, ac.sampleRate * .3, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
 }
 function knock(at, f, vol, len = .09) {

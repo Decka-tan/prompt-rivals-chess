@@ -8,7 +8,7 @@ import { warmUp, engineMove, guideMove, openRoom, standings } from './brain.js';
 import { ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, faceOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
 import { createCaptures } from './captures.js';
 import { createLife } from './life.js';
-import { play, unlock, setSound } from './sound.js';
+import { play, unlock, setSound, setMusic, musicNow } from './sound.js';
 import { t, d, isEn, setLang, page } from './lang.js';
 
 const $ = id => document.getElementById(id), canvas = $('board'), SAVE = 'prompt-rivals-game-4', ROOM = 'prompt-rivals-rooms', STORY = 'prompt-rivals-story-2';
@@ -346,13 +346,17 @@ async function fresh() { // the same game again, with other colours
 function newGame() { reset(); for (const m of [seats.w, seats.b]) { m?.won(null); m?.set('idle'); } chess.reset(); game.banked = 0; game.paid = false; newColours(sides.b.foe); game.dress = dress; save(); sync(); cardAway(); noted = null; next(null); }
 $('undo').onclick = () => { if (!mayUndo() || busy || chess.history().length < 2) return; reset(); chess.undo(); if (chess.turn() === 'b') chess.undo(); save(); sync(); cardAway(); mascot.set('wag'); say(t('Udah dibalikin. Giliran lu', 'Taken back. Your turn')); quip('undo'); paint(); };
 $('view').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); world.setTop(on); };
-$('sound').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); setSound(on); unlock(); };
+// one button, three states: all, only the effects, nothing. The same one stands beside ID / EN on the menus.
+const HEAR = ['all', 'fx', 'off'], SOUND = 'prompt-rivals-sound'; let hear = 'all'; try { hear = HEAR.find(h => h === JSON.parse(localStorage.getItem(SOUND))) || 'all'; } catch { /* private mode */ }
+function hearing() { const text = { all: t('Suara', 'Sound'), fx: t('Efek', 'Effects'), off: t('Senyap', 'Muted') }[hear]; for (const k of ['sound', 'tune']) { $(k).dataset.hear = hear; $(k).setAttribute('aria-label', text); $(k).title = text; } $('sound').lastElementChild.textContent = text; setSound(hear !== 'off', hear === 'all'); }
+for (const k of ['sound', 'tune']) $(k).onclick = () => { hear = HEAR[(HEAR.indexOf(hear) + 1) % 3]; keep(SOUND, hear); hearing(); if (hear === 'fx') play('move'); };
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlock, { capture: true }); // browsers only allow sound after the first touch
 let sure = 0; $('again').onclick = e => { const b = e.currentTarget; if (ended || chess.history().length < 2 || sure) { clearTimeout(sure); sure = 0; b.lastElementChild.textContent = t('Ulang', 'Restart'); fresh(); return; } b.lastElementChild.textContent = t('Yakin?', 'Sure?'); sure = setTimeout(() => { sure = 0; b.lastElementChild.textContent = t('Ulang', 'Restart'); }, 2500); };
 $('look').onclick = () => { cardAway(); life.endFinale(); world.home(); }; $('change').onclick = () => menu(game.mode); $('home').onclick = title;
 
 // ---------- screens: title, pick (who and how strong), play. Wide screens get their own layout: menu on the left, game panel on the right
 const wide = matchMedia('(min-width:900px) and (min-height:560px) and (min-aspect-ratio:11/10)');
-function screen(name) { document.body.dataset.screen = name; $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
+function screen(name) { setMusic(name === 'play' ? game?.quest === 'boss' ? .3 : .2 : .5, .8); document.body.dataset.screen = name; $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
 function measure() { // the free area for the board on this screen
   const name = document.body.dataset.screen, s = world.safe, low = innerHeight < 520, W = innerWidth, H = innerHeight; s.left = s.right = 0;
   if (wide.matches) { s.top = name === 'play' ? 84 : 40; s.bottom = 36; if (name === 'play') s.right = 376; else if (name === 'title') s.left = Math.min(620, W * .42); else { s.left = $('side').getBoundingClientRect().right; s.top = 24; s.bottom = $('foes').hidden ? 36 : $('foes').offsetHeight + 40; } }
@@ -487,8 +491,8 @@ if (old && LOOK[old.foe] && ORDER.includes(old.foe) && ['story', 'free'].include
 const back = async id => { try { return id?.code && id.key ? await openRoom(id) : null; } catch { return null; } };
 [room, lobby] = await Promise.all([back(oldRooms?.room), back(oldRooms?.lobby)]);
 if (room?.state.ready) { const b = room.state.seats.b; game = { mode: 'agents', foe: b.foe || game.foe, hard: false, elo: b.elo || 0, quest: null, dress: [0, 1, 2].includes(oldRooms.dress) ? oldRooms.dress : game.dress, banked: 0 }; replay(); } else room = null;
-keepRooms(); page(); title();
-for (const b of $('lang').children) b.onclick = () => { setLang(b.value); press('lang', b.value); sides = sidesOf(); tipKey = ''; noted = null; if (document.body.dataset.screen === 'title') title(); else { drawMenu(); if (sel.mode === 'agents') { if (lobby) drawLobby(); drawTable(); } } play('pick'); };
+keepRooms(); page(); hearing(); title();
+for (const b of $('lang').children) b.onclick = () => { setLang(b.value); press('lang', b.value); hearing(); sides = sidesOf(); tipKey = ''; noted = null; if (document.body.dataset.screen === 'title') title(); else { drawMenu(); if (sel.mode === 'agents') { if (lobby) drawLobby(); drawTable(); } } play('pick'); };
 press('lang', isEn() ? 'en' : 'id');
 addEventListener('resize', measure);
 
@@ -506,7 +510,7 @@ let drawn = false;
 function frame(now) { requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (manual) return; tick(raw); world.pace(raw); if (!drawn) { drawn = true; document.body.classList.add('ready'); } }
 requestAnimationFrame(frame);
 // test hooks, only on the local dev server: a background tab gets no frames, so the test drives the clock itself
-if (import.meta.env.DEV) window.__test = {
+if (import.meta.env.DEV) window.__test = { musicNow,
   tick, sit, gags, life, look: () => [mascot === cast[sel.foe + 'b'], dressed, turning, sel.foe, started],
   stage(past) { reset(); chess.reset(); for (const m of past.split(' ').filter(Boolean)) chess.move(m); sync(); paint(); }, commit,
   planOf(m) { const v = chess.moves({ verbose: true }).find(v => v.san === m), y = HEIGHT[v.piece] - .24; return mascot.plan(squarePos(v.from).setY(y), squarePos(v.to).setY(y)); },
