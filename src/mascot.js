@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { V, clamp, lerp, smooth, mat, calm, FLOOR } from './world.js';
 import { LOOK, dress } from './cast.js';
+import { stanceOf, TABLE } from './stances.js';
 
 const HAND = {
   flat: [[.12, .16], [.10, .14], [.12, .16], [.16, .2], [.1, .1]], point: [[.02, .04], [1.45, 1.5], [1.5, 1.55], [1.5, 1.55], [.75, .8]],
@@ -10,7 +11,7 @@ const HAND = {
 };
 // w wrist, f finger direction, n palm direction, pole elbow side, c finger curl (index, middle, ring, pinky, thumb)
 const POSE = {
-  table: { w: [.70, -2.02, .60], f: [-.70, -.05, .72], n: [0, -1, -.06], pole: [1, .1, -.4], c: HAND.flat },
+  table: TABLE,
   chin: { w: [.36, -1.10, .62], f: [-.32, .86, .10], n: [-.15, .12, -1], pole: [.9, -.9, .2], c: HAND.fist },
   point: { w: [.42, -1.55, 1.28], f: [-.12, -.18, 1], n: [0, -1, -.18], pole: [1, -.3, -.3], c: HAND.point },
   up: { w: [1.05, -.75, .55], f: [.22, 1, .12], n: [0, -.10, 1], pole: [1, -.8, -.2], c: HAND.open },
@@ -29,7 +30,7 @@ const HIP = V(0, -2.45, -.05), STAND = { bow: 1.0, rise: 3.3, fwd: 2.6 };
 
 /** flip = he sits on the white side. Everything inside works as on the black side; only what comes in from the world is turned round. */
 export function createMascot(world, model, id, flip = false) {
-  const look = LOOK[id], all = new THREE.Group(); world.scene.add(all); if (flip) all.rotation.y = Math.PI;
+  const look = LOOK[id], stance = stanceOf(id), all = new THREE.Group(); world.scene.add(all); if (flip) all.rotation.y = Math.PI;
   const near = p => flip ? V(-p.x, p.y, -p.z) : p;
   const root = new THREE.Group(), body = new THREE.Group(), neck = new THREE.Group(), head = new THREE.Group();
   root.add(body); body.add(neck); neck.position.set(0, -.95, -.05); head.position.set(0, .95, .05); neck.add(head);
@@ -69,6 +70,7 @@ export function createMascot(world, model, id, flip = false) {
     for (const [name, m] of [['lengan', shirt], ['tangan', glove]]) { const o = new THREE.SkinnedMesh(model.geo(name, s < 0), m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; grp.add(o); o.updateMatrixWorld(true); o.bind(sk, o.matrixWorld); }
     arms[side] = { side, bones, ax, grp, x: -s, now: structuredClone(POSE.table), want: POSE.table };
   }
+  let orange = null; if (id.startsWith('qwen')) { orange = new THREE.Group(); orange.k = 0; const o = add(new THREE.SphereGeometry(.2, 24, 18), mat({ color: '#ff8a1c', roughness: .5, clearcoat: .3 }), orange); o.scale.y = .92; const leaf = add(new THREE.SphereGeometry(.09, 12, 8), mat({ color: '#3f9a34', roughness: .6 }), orange, .07, .2, 0); leaf.scale.set(1, .22, .5); orange.position.set(0, .30, .2); arms.r.bones[2].add(orange); } // rides in his right palm
   root.scale.setScalar(SIZE); root.position.copy(HOME); all.add(root);
 
   const m4 = new THREE.Matrix4(), basis = (y, z) => { y = y.clone().normalize(); const x = y.clone().cross(z).normalize(); return new THREE.Quaternion().setFromRotationMatrix(m4.makeBasis(x, y, x.clone().cross(y))); };
@@ -133,9 +135,10 @@ export function createMascot(world, model, id, flip = false) {
   function update(t, dt, focus) {
     since += dt; if (since > LASTS[mood]) set('idle');
     const A = calm ? .25 : 1, f = target || (focus && near(focus)), wave = (hz, ph = 0) => Math.sin(since * hz * 6.283 + ph);
-    let yaw = .10 * Math.sin(t * 1.3) * A, pit = -.30 + .05 * Math.sin(t * 1.9) * A, rol = .07 * Math.sin(t * 1.1) * A, y = .03 * Math.sin(t * 2.2) * A, lean = .03 * Math.sin(t * .8) * A, R = POSE.table, L = POSE.table, fast = 10;
+    let yaw = .10 * Math.sin(t * 1.3) * A, pit = -.30 + .05 * Math.sin(t * 1.9) * A, carried = 0, rol = .07 * Math.sin(t * 1.1) * A, y = .03 * Math.sin(t * 2.2) * A, lean = .03 * Math.sin(t * .8) * A, R = POSE.table, L = POSE.table, fast = 10;
     if (f) { yaw += clamp(Math.atan2(f.x, f.z - HOME.z), -.5, .5) * .8; }
     const pose = (p, o) => ({ ...p, ...o }), curl = (p, fn) => p.c.map((c, i) => i < 4 ? fn(i) : c);
+    if (mood === 'idle' && !hand.want) { const s = stance(calm ? 0 : t); R = s.R; L = s.L; yaw += s.yaw || 0; pit += s.pit || 0; rol += s.rol || 0; lean += s.lean || 0; y += s.y || 0; if (s.hold) carried = s.hold; }
     if (mood === 'think') { R = POSE.chin; pit += .38; rol += .13 + .05 * Math.sin(t * 2.3) * A; lean = .1; L = pose(POSE.table, { c: curl(POSE.table, i => { const v = .1 + .5 * Math.max(0, Math.sin(t * 9 - i * .9)); return [v, v * .6]; }) }); fast = 22; }
     if (mood === 'point' && target) {
       const p = target.clone().sub(HOME).divideScalar(SIZE), w = [clamp(-p.x * .45, -.15, .95), -1.55, 1.28];
@@ -163,7 +166,7 @@ export function createMascot(world, model, id, flip = false) {
     const local = (A, w, f, n, rest) => ({ ...rest, w: w.applyMatrix4(inv).multiply(V(A.x, 1, 1)).toArray(), f: f.transformDirection(inv).multiply(V(A.x, 1, 1)).toArray(), n: n.transformDirection(inv).multiply(V(A.x, 1, 1)).toArray() });
     const own = (A, a) => V(a[0] * A.x, a[1], a[2]);
     for (let [arm, p] of [[arms.r, R], [arms.l, L]]) {
-      if (p.w === POSE.table.w) p = local(arm, own(arm, p.w), own(arm, p.f), own(arm, p.n), p);
+      if (p.rests) p = local(arm, own(arm, p.w), own(arm, p.f), own(arm, p.n), p);
       for (const key of ['w', 'f', 'n', 'pole', 'c']) ease(arm.now[key], p[key], h);
       let now = arm.now;
       if (arm === hand.arm && k > 0) {
@@ -172,6 +175,7 @@ export function createMascot(world, model, id, flip = false) {
       }
       bend(arm, now);
     }
+    if (orange) { orange.k = lerp(orange.k, carried, 1 - Math.exp(-dt * 12)); orange.visible = orange.k > .03; orange.scale.setScalar(Math.max(.001, orange.k)); }
     if (trophy) { // the captured piece hangs from the same pinch point
       const size = mood === 'show' ? clamp(Math.min((since - .22) / .15, (LASTS.show - since) / .15)) : 0; trophy.visible = size > 0;
       if (size) { trophy.rotation.z = -wave(1.3, -.6) * .22; trophy.scale.setScalar(size); trophy.position.copy(near(held(arms.r))).add(V(0, -trophy.userData.grip * size, 0).applyEuler(trophy.rotation)); }
@@ -179,5 +183,5 @@ export function createMascot(world, model, id, flip = false) {
     for (const f of anim) f(t); twin?.update(t + 1.7, dt, focus);
   }
   const held = (A = hand.arm) => { root.updateMatrixWorld(true); const m = A.bones[2]; return V(pinch.x * -A.x, pinch.y, pinch.z).applyMatrix4(m.matrixWorld); }; // for the test: where the pinch point really is
-  return { set, won, get hasTrophy() { return !!trophy; }, update, plan, reach, free, hand, held, root, show: on => { all.visible = on; twin?.show(on); }, name: look.name, twin, get mood() { return mood; } };
+  return { id, set, won, get hasTrophy() { return !!trophy; }, update, plan, reach, free, hand, held, root, show: on => { all.visible = on; twin?.show(on); }, name: look.name, twin, get mood() { return mood; } };
 }

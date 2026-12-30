@@ -64,15 +64,16 @@ body[data-screen=title] #top,body[data-screen=pick] #top{visibility:hidden}
 
 /* choosing: phone = a sheet from below, wide = the whole screen */
 #intro{position:fixed;inset:auto 0 0;display:flex;flex-direction:column;gap:12px;padding:44px 16px calc(16px + env(safe-area-inset-bottom));max-height:min(84%,100% - 96px);background:linear-gradient(#0000,#120709e6 90px,#120709f5)}
-#side{flex:0 1 auto;min-height:0;display:grid;align-content:start;gap:12px;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;padding:0 6px 14px;margin:0 -6px -8px;-webkit-mask:linear-gradient(#000 calc(100% - 16px),#0000);mask:linear-gradient(#000 calc(100% - 16px),#0000)}
+#side{flex:0 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;padding:0 6px 14px;margin:0 -6px -8px;-webkit-mask:linear-gradient(#000 calc(100% - 16px),#0000);mask:linear-gradient(#000 calc(100% - 16px),#0000)}
 #back{position:fixed;left:16px;top:calc(14px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;padding:0 18px 0 12px;--slab:#120709b8}
 #head{font:400 clamp(56px,17vw,76px)/1.06 Anton,sans-serif;text-shadow:0 4px 0 #1b101480}
+#head span{display:block;font-size:max(24px,.27em);line-height:1.1;letter-spacing:.01em;color:var(--sun)}
 #head small{font:inherit;font-size:.5em;color:var(--sun);margin-right:.28em}
 #head.new{animation:in .32s var(--ease)}
 #foes,#play{flex:none}
-#intro[data-mode=story] #side{grid-template-columns:1fr auto;align-items:baseline}#intro[data-mode=story] #quests{grid-column:1/-1}#intro[data-mode=story] #purse{grid-area:1/2;margin:0}
+#intro[data-mode=story] #side{grid-template-columns:minmax(0,1fr) auto;align-items:baseline}#intro[data-mode=story] #quests{grid-column:1/-1}#intro[data-mode=story] #purse{grid-area:1/2;margin:0}
 @media(max-width:899px){#intro[data-mode=story] #head,#intro[data-mode=agents] #head{font-size:48px}#intro[data-mode=story] #foes button{height:88px}#intro[data-mode=story] #foes img{width:78px;height:78px}}
-#quote{font-size:17px;text-wrap:balance;margin-top:-6px}
+#quote{font-size:17px;text-wrap:balance;margin-top:-6px}#quote b{display:block;font-weight:700;margin-bottom:2px}
 #purse{color:var(--sun);font-weight:700}#purse b{font:400 24px/1 Anton,sans-serif}
 #power{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:8px}
 #power b{font:400 34px/1 Anton,sans-serif;font-variant-numeric:tabular-nums}
@@ -81,10 +82,11 @@ body[data-screen=title] #top,body[data-screen=pick] #top{visibility:hidden}
 #foes{display:flex;gap:9px;overflow-x:auto;scrollbar-width:none;padding:26px 16px 4px;margin:-22px -16px 0}
 #foes button{flex:none;width:88px;height:104px;padding:0;display:grid;align-content:end;justify-items:center;gap:1px;padding-bottom:7px;--slab:color-mix(in srgb,var(--c) 62%,#12070a)}
 #foes button::after{content:"";position:absolute;inset:45% 0 0;z-index:-1;border-radius:0 0 5px 5px;transform:var(--cut);transform-origin:50% -10%;background:linear-gradient(#0000,#12070af2 62%)}
+#intro[data-mode=free] #foes button::after{inset:26% 0 0;background:linear-gradient(#0000,#12070ae8 50%,#12070af5)}#intro[data-mode=free] #foes img{bottom:26px}
 #foes i{pointer-events:none;position:absolute;inset:-26px -8px 0;z-index:-1;clip-path:inset(0 0 2px)}
 #foes img{position:absolute;left:50%;bottom:6px;width:92px;height:92px;translate:-50% 0;transform-origin:50% 100%;transition:transform .28s cubic-bezier(.2,1.5,.4,1)}
 #foes b{font:400 17px/1.15 Anton,sans-serif}#foes small{font-size:13px;line-height:1.1;font-variant-numeric:tabular-nums}
-#foes b{white-space:nowrap}#foes b.long{font-size:clamp(14px,1.18vw,19px)}
+#foes b{white-space:nowrap}#foes em{font-size:13px;font-weight:600;line-height:1.1;color:var(--cream)}#foes em:empty{display:none}
 #foes [aria-pressed=true]{--slab:var(--c)}
 #foes [aria-pressed=true]::before{outline:3px solid var(--sun);outline-offset:0}
 #foes [aria-pressed=true] img{transform:scale(1.22)}
@@ -181,7 +183,7 @@ nav [aria-pressed=true]{--slab:var(--cream);color:var(--ink)}
 #clock .low:not(.on){color:#ff8a78}#clock .low.on{color:#fff}#clock .low.on::before{background:#d8281c;animation:hurry .5s infinite alternate}
 @keyframes hurry{to{background:#8e130b}}
 @media(max-width:899px){body.timed[data-screen=play] #logo{display:none}body.timed #foe{grid-template-columns:52px auto;padding-right:14px;column-gap:7px}body.timed #foe::before{background:linear-gradient(90deg,var(--c) 52px,var(--ink) 0)}body.timed #foe b{font-size:19px;white-space:nowrap}body.timed #foe img{width:56px;height:56px}#clock span{min-width:78px;height:44px;padding:0 9px}#clock b{font-size:23px}}
-#time{gap:5px;overflow-x:auto;scrollbar-width:none;margin:0 -6px;padding:0 6px}#time button{flex:1 0 66px;min-height:50px;padding:4px 6px;display:grid;place-content:center;justify-items:center;gap:1px}
+#time{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}#time[hidden]{display:none}#time button{min-width:0;min-height:44px;padding:4px 6px;display:grid;place-content:center;justify-items:center;gap:1px}
 #time b{font:400 19px/1.1 Anton,sans-serif}#time small{font-size:13px;font-weight:600;line-height:1.15;white-space:nowrap}
 .rule{display:flex;flex-wrap:wrap;gap:6px}.rule:empty{display:none}.rule span{padding:3px 10px;border-radius:4px;background:#ffffff1c;font-weight:700}
 
@@ -224,13 +226,13 @@ dialog i{font:400 44px/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",s
 #side{grid-column:1/-1;width:min(760px,38vw);margin:clamp(72px,10vh,96px) 0 0 calc(var(--x) - 10px);padding:0 10px 16px;align-self:center;max-height:calc(100% - clamp(72px,10vh,96px));gap:clamp(10px,1.8vh,18px);animation:in .4s var(--ease)}
 #head{font-size:clamp(60px,min(14vh,7.7vw),150px);line-height:1.04;white-space:nowrap}
 #intro[data-mode=story] #head,#intro[data-mode=agents] #head{font-size:clamp(50px,min(10.5vh,6vw),104px)}
-#quote{font-size:clamp(19px,2.7vh,27px);max-width:24ch;margin:0}#hard button{min-height:52px;font-size:17px}
+#quote{font-size:clamp(19px,2.7vh,27px);max-width:none;margin:0}#hard button{min-height:52px;font-size:17px}
 #power b{font-size:56px}#power i{height:16px}#hard{max-width:320px}body[data-screen=play] #clock{position:absolute;left:50%;top:26px;transform:translateX(-50%)}#clock span{min-width:132px;height:58px}#clock b{font-size:34px}
 #quests button{min-height:clamp(44px,6.4vh,58px)}#quests b{font-size:clamp(17px,2.2vh,22px)}#quests small{font-size:clamp(16px,2vh,19px)}#quests button>span,#how li,#how p{font-size:clamp(15px,1.9vh,18px)}#purse{margin-top:-6px;font-size:17px}#purse b{font-size:28px}
 #foes{padding:44px 0 26px calc(var(--x));margin:0;gap:clamp(8px,.8vw,14px);overflow:visible;align-self:end;animation:up .45s var(--ease)}
 #foes button{flex:1;width:auto;min-width:0;max-width:150px;height:clamp(104px,17vh,156px);padding-bottom:10px}
 #foes i{inset:-44px -10px 0}#foes img{width:min(118%,17vh,150px);height:auto;aspect-ratio:1}
-#foes b{font-size:clamp(17px,1.5vw,24px)}#foes small{font-size:15px}#foes button:disabled small{font-size:13px}
+#foes b{font-size:clamp(17px,1.5vw,24px)}#foes small{font-size:15px}#foes em{font-size:clamp(13px,.95vw,16px)}#foes button:disabled small{font-size:13px}
 #play{align-self:end;margin:0 var(--x) 26px 0;width:clamp(190px,17vw,290px);height:clamp(104px,17vh,156px);font-size:clamp(48px,8vh,76px);animation:up .45s .06s var(--ease) both}
 #play small{font-size:16px}
 #intro:has(#foes[hidden]) #play{grid-column:2}
@@ -256,7 +258,7 @@ dialog i{font:400 44px/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",s
 #log li::before{content:counter(n);color:var(--sand);font-weight:500;font-size:14px}
 #log span{padding:7px 9px;border-radius:4px}#log .now{background:var(--cream);color:var(--ink)}
 nav{max-width:none;grid-row:3}nav button{min-height:60px}
-#shout{left:0;right:0;top:18vh}#gain{inset:calc(18vh + 170px) 0 auto 0}#time button{flex-basis:52px;padding:4px 3px}
+#shout{left:0;right:0;top:18vh}#gain{inset:calc(18vh + 170px) 0 auto 0}#time{grid-template-columns:repeat(8,minmax(0,1fr))}#time button{padding:4px 2px;min-height:50px}
 #talk{top:22px}body[data-screen=play].timed #talk{top:96px}
 body[data-screen=play] #talk.w{left:32%;top:84px}body[data-screen=play] #talk.b{left:68%;top:84px}
 #end{inset:26px 28px 26px auto;width:340px;padding:0;background:none;gap:12px}

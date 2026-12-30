@@ -4,9 +4,10 @@ import { createWorld, V, clamp, smooth, squarePos, calm } from './world.js';
 import { loadModel } from './model.js';
 import { createPieces, createMarks, HEIGHT } from './pieces.js';
 import { createMascot } from './mascot.js';
+import { habitsOf } from './stances.js';
 import { LOOK, bodyFor } from './cast.js';
 import { warmUp, engineMove, guideMove, openRoom, standings } from './brain.js';
-import { ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
+import { ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, splitName, INTRO, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
 import { createCaptures } from './captures.js';
 import { createLife } from './life.js';
 import { play, unlock, setSound, setMusic, musicNow } from './sound.js';
@@ -47,7 +48,7 @@ async function swap(id, colours, half) { // half = called at the moment nobody c
   const n = turnId, now = () => mascot === cast[wanted + 'b'] && dressed === wanted; turning = true;
   while (!now()) {
     const pos = f => rankOf(houseOf(f)) + (+(f.split(':')[1] ?? 3)) / 10, from = seats.b === cast[dressed + 'b'] ? pos(dressed) : 0, way = pos(wanted) >= from ? 1 : -1; cast[wanted + 'b'] ||= createMascot(world, model, wanted); cast[wanted + 'b'].show(false); play('whoosh'); let done = false;
-    await tween(1.05, x => { world.whirl(way * Math.PI * 2 * (x * x * x * (x * (6 * x - 15) + 10))); if (x >= .5 && !done) { done = true; sit(wanted, null, coat); mascot.set('come'); half?.(); } if (x === 1) world.whirl(0); }); if (n !== turnId) return;
+    await tween(1.05, x => { world.whirl(way * Math.PI * 2 * (x * x * x * (x * (6 * x - 15) + 10))); if (x >= .5 && !done) { done = true; sit(wanted, null, coat); mascot.set('idle'); half?.(); } if (x === 1) world.whirl(0); }); if (n !== turnId) return;
   }
   turning = false;
 }
@@ -216,13 +217,13 @@ const LINES = {
   wait: ['Lama amat.', 'Gw nungguin nih.', 'Ayo, jalan.', 'Udah nemu belum?', 'Santai, gw gak ke mana-mana.'], take: ['Makasih ya.', 'Buat gw ya?', 'Gratis nih?', 'Yah, ilang satu.'],
   check: ['Awas rajanya.', 'Kabur ke mana?'], undo: ['Eh, balikin lagi?', 'Gw liat ya barusan.'], lost: ['Itu gak keitung.', 'Oke, itu sakit.'],
 };
-const ACTS = ['drum', 'come', 'watch', 'clap', 'shrug']; let idleFor = 0, nextAct = 5, acts = 0, spoke = '';
+let idleFor = 0, nextAct = 5, acts = 0, spoke = '';
 function quip(kind) { if (room || game.mode === 'agents') return; const l = [...LINES[kind], ...(LOOK[dressed].say[kind] || []).flatMap(s => [s, s])].filter(s => s !== spoke); spoke = l[Math.random() * l.length | 0]; talk(d(spoke)); }
 function tease(dt) { // the one who waits: while the player thinks, on the menus, and across from a thinking agent
   const who = thinking ? seats[other(thinking)] : mascot;
   if ($('end').hidden === false || picked || drag || !who || who.mood !== 'idle' || (started && !myTurn() && !(thinking && duel()))) { idleFor = 0; return; }
   idleFor += dt; if (idleFor < nextAct) return; idleFor = 0; nextAct = (started ? 6 : 3.5) + Math.random() * 5;
-  const a = ACTS[acts++ % ACTS.length]; who.set(a); if (started && !thinking && acts % 3 === 0) life.event('slow', 'w'); if (started && !thinking && (a === 'come' || a === 'watch')) quip('wait');
+  const l = habitsOf(who.id), a = l[acts++ % l.length]; who.set(a); if (a === 'cheer') wait(1.3).then(() => { if (who.mood === 'cheer' && !ended) who.set('idle'); }); if (started && !thinking && acts % 3 === 0) life.event('slow', 'w'); if (started && !thinking && (a === 'come' || a === 'watch')) quip('wait');
 }
 let talkTimer = 0;
 function talk(s, c = 'b') { // c = whose words
@@ -380,8 +381,11 @@ $('look').onclick = () => { cardAway(); life.endFinale(); world.home(); }; $('ch
 // ---------- screens: title, pick (who and how strong), play. Wide screens get their own layout: menu on the left, game panel on the right
 const wide = matchMedia('(min-width:900px) and (min-height:560px) and (min-aspect-ratio:11/10)');
 function screen(name) { setMusic(name === 'play' ? game?.quest === 'boss' ? .3 : .2 : .5, .8); document.body.dataset.screen = name; $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
+function fitName() { // a long name gets smaller letters, never a cut
+  const h = $('head'); h.style.fontSize = ''; const room = h.clientWidth - 6, r = document.createRange(); r.selectNodeContents(h); const w = r.getBoundingClientRect().width; if (w > room && room > 0) h.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(h).fontSize) * room / w)}px`;
+}
 function measure() { // the free area for the board on this screen
-  const name = document.body.dataset.screen, s = world.safe, low = innerHeight < 520, W = innerWidth, H = innerHeight; s.left = s.right = 0; world.sways = name === 'title';
+  if (document.body.dataset.screen === 'pick') fitName(); const name = document.body.dataset.screen, s = world.safe, low = innerHeight < 520, W = innerWidth, H = innerHeight; s.left = s.right = 0; world.sways = name === 'title';
   if (wide.matches) { s.top = name === 'play' ? 84 : 40; s.bottom = 36; if (name === 'play') s.left = s.right = Math.max(150, W * .13); // the board stays in the middle of the screen, the cards lie over the edge of the table
      else if (name === 'title') s.left = Math.min(620, W * .42); else { s.left = $('side').getBoundingClientRect().right; s.top = 24; s.bottom = $('foes').hidden ? 36 : $('foes').offsetHeight + 40; } }
   else { s.top = low ? 8 : name === 'title' ? $('title').firstElementChild.getBoundingClientRect().bottom + 6 : 66; const card = name === 'pick' ? $('intro').offsetHeight - 26 : name === 'title' ? H - ($('title').querySelector('button:not([hidden])').getBoundingClientRect().top) + 14 : 0; if (low && name !== 'play') s.left = W * .5; s.bottom = low ? name === 'play' ? 64 : 14 : name === 'play' ? Math.max(112, $('bar').offsetHeight + 14) : Math.max(112, Math.min(card, H * .68)); }
@@ -421,17 +425,17 @@ function menu(mode) {
 }
 const firstQuest = id => { if (career.ready(id)) return 'boss'; return career.next(id) ?? 2; };
 const facing = (id = sel.foe) => sel.mode === 'story' ? faceOf(id, sel.quest) : modelOf(id, sel.hard);
-function show() { trying++; if (sel.mode !== 'agents' || sel.duo === 'bot') { seats.w?.show(false); const f = facing(); if (turning || dressed !== f || mascot !== cast[f + 'b']) swap(f); buildAll(); warmUp(sel.mode === 'story' ? eloIn(sel.foe, sel.quest) : eloOf(sel.foe, sel.hard)); } drawMenu(); act(); if (sel.mode === 'agents') { invite(); drawTable(); } }
+function show() { trying++; if (sel.mode !== 'agents' || sel.duo === 'bot') { seats.w?.show(false); const f = facing(); if (dressed !== f) idleFor = 0, nextAct = 7; if (turning || dressed !== f || mascot !== cast[f + 'b']) swap(f); buildAll(); warmUp(sel.mode === 'story' ? eloIn(sel.foe, sel.quest) : eloOf(sel.foe, sel.hard)); } drawMenu(); act(); if (sel.mode === 'agents') { invite(); drawTable(); } }
 const press = (box, v) => { for (const b of $(box).children) b.setAttribute('aria-pressed', b.value === String(v)); };
 let shownName = '';
 function drawMenu() {
   const { mode, foe, duo } = sel, story = mode === 'story', bots = mode !== 'agents' || duo === 'bot', i = $('intro'), elo = eloOf(foe, !story && sel.hard); i.dataset.mode = mode; i.style.setProperty('--c', TINT[bots ? foe : 'claude']);
-  const head = bots ? LOOK[story ? foe : facing()].name : t('Arena agent', 'Agent arena'); $('head').replaceChildren(...(story ? [el('small', `#${rankOf(foe)}`)] : []), head); if (head !== shownName) { shownName = head; $('head').classList.remove('new'); void $('head').offsetWidth; $('head').classList.add('new'); }
-  $('quote').hidden = mode !== 'free'; $('quote').textContent = d((sel.hard ? BRAG : QUOTE)[foe]); $('purse').hidden = !story; $('purse').replaceChildren(el('b', rp(career.bounty)), ' bounty');
+  const head = bots ? LOOK[story ? foe : facing()].name : t('Arena agent', 'Agent arena'); const parts = !story && bots ? splitName(foe, head) : null; $('head').replaceChildren(...(story ? [el('small', `#${rankOf(foe)}`)] : parts ? [el('span', parts.house)] : []), parts ? parts.model : head); if (head !== shownName) { shownName = head; $('head').classList.remove('new'); void $('head').offsetWidth; $('head').classList.add('new'); }
+  $('quote').hidden = mode !== 'free'; $('quote').replaceChildren(el('b', t(...INTRO[sel.hard ? `${foe}:4` : foe])), d((sel.hard ? BRAG : QUOTE)[foe])); $('purse').hidden = !story; $('purse').replaceChildren(el('b', rp(career.bounty)), ' bounty');
   $('duo').hidden = mode !== 'agents'; $('hard').hidden = $('power').hidden = story || !bots; $('time').hidden = mode !== 'free'; press('time', sel.time); $('foes').hidden = !bots; $('quests').hidden = !story; $('room').hidden = mode !== 'agents'; press('duo', duo); press('hard', sel.hard ? 1 : ''); press('tool', sel.tool);
   $('power').firstElementChild.textContent = elo; $('power').lastElementChild.style.setProperty('--n', elo / 3000);
-  if (!$('foes').firstChild) $('foes').append(...RANK.map(id => { const b = el('button'), p = el('i'); b.type = 'button'; b.value = id; b.style.setProperty('--c', TINT[id]); b.append(p, el('b'), el('small')); return b; }));
-  for (const b of $('foes').children) { const id = b.value, who = story ? id : modelOf(id, sel.hard); if (b.dataset.who !== who) { b.dataset.who = who; b.firstChild.replaceChildren(avatar(who)); b.children[1].textContent = LOOK[who].name; b.children[1].className = LOOK[who].name.length > 10 ? 'long' : ''; } const open = !story || career.open(id), down = story && career.beaten.includes(id); b.setAttribute('aria-pressed', id === foe); b.disabled = !open; b.classList.toggle('down', down); b.lastChild.textContent = !story ? eloOf(id, sel.hard) : down ? t('Tumbang', 'Down') : `#${rankOf(id)}`; b.title = open ? '' : t('Kekunci, kalahin yang sebelumnya dulu', 'Locked, beat the one before first'); }
+  if (!$('foes').firstChild) $('foes').append(...RANK.map(id => { const b = el('button'), p = el('i'); b.type = 'button'; b.value = id; b.style.setProperty('--c', TINT[id]); b.append(p, el('em'), el('b'), el('small')); return b; }));
+  for (const b of $('foes').children) { const id = b.value, who = story ? id : modelOf(id, sel.hard); if (b.dataset.who !== who) { b.dataset.who = who; b.firstChild.replaceChildren(avatar(who)); const n = LOOK[who].name, s = story ? { house: '', model: n } : splitName(id, n); b.children[1].textContent = s.house; b.children[2].textContent = s.model; } const open = !story || career.open(id), down = story && career.beaten.includes(id); b.setAttribute('aria-pressed', id === foe); b.disabled = !open; b.classList.toggle('down', down); b.lastChild.textContent = !story ? eloOf(id, sel.hard) : down ? t('Tumbang', 'Down') : `#${rankOf(id)}`; b.title = open ? '' : t('Kekunci, kalahin yang sebelumnya dulu', 'Locked, beat the one before first'); }
   const row = $('foes'), chosen = row.querySelector('[aria-pressed=true]'); if (chosen && row.scrollWidth > row.clientWidth) row.scrollTo({ left: chosen.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2, behavior: calm ? 'auto' : 'smooth' });
   if (story) {
     const done = career.done[foe], ready = career.ready(foe), beaten = career.beaten.includes(foe), price = priceOf(foe), row = (v, name, note, cls) => { const b = el('button', undefined, cls), on = String(sel.quest) === String(v); b.type = 'button'; b.value = v; b.setAttribute('aria-pressed', on); b.append(el('i'), el('b', name), el('small', note)); return b; };

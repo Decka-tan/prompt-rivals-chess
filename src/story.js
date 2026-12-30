@@ -28,6 +28,18 @@ export const FRONTIER = { chatgpt: 'GPT Astra', claude: 'Fable', gemini: 'Neon',
 export const modelOf = (id, hard = false) => `${id}:${hard ? 4 : LOWER[id]}`;
 export const faceOf = (id, quest) => quest === 'boss' || quest === null || quest === undefined ? id : `${id}:${quest}`, houseOf = face => face.split(':')[0];
 export const eloIn = (id, quest) => { const b = eloOf(id), i = ORDER.indexOf(id), under = i ? NORMAL[i - 1] : 300; return quest === 'boss' ? b : Math.round((under + (b - under) * (quest + 1) / 4) / 5) * 5; }; // three steps up to the boss
+// free mode shows whose model it is in small letters and the model itself in big ones. The introductions are facts: check them when a name changes
+const BRAND = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', muse: 'Muse', grok: 'Grok', kimi: 'Kimi', deepseek: 'DeepSeek', glm: 'GLM', qwen: 'Qwen' };
+/** { house, model } of a name such as "GPT Mini": ChatGPT, Mini */
+export const splitName = (id, name) => ({ house: id === 'muse' && name === 'Llama' ? 'Meta' : BRAND[id], model: name.replace(/^(GPT|Grok|Kimi|DeepSeek|GLM|Qwen) ?/, '') });
+export const INTRO = {
+  chatgpt: ['Gw Mini, GPT versi kecil dan murah.', 'I am Mini, the small and cheap GPT.'], claude: ['Gw Sonnet, anak tengah di antara Haiku sama Opus.', 'I am Sonnet, the middle child between Haiku and Opus.'], gemini: ['Gw Flash, Gemini versi cepet dan hemat.', 'I am Flash, the quick and thrifty Gemini.'],
+  muse: ['Gw Llama, model terbuka Meta sebelum ada Muse.', 'I am Llama, the open model Meta had before Muse.'], grok: ['Gw Grok Fast, Grok versi ngebut dan murah.', 'I am Grok Fast, the fast and cheap Grok.'], kimi: ['Gw Moonlight, model kecil dari yang bikin Kimi. Gratis diunduh.', 'I am Moonlight, a small open model by the makers of Kimi.'],
+  deepseek: ['Gw Lite, DeepSeek versi mini.', 'I am Lite, the mini DeepSeek.'], glm: ['Gw Air, GLM versi enteng.', 'I am Air, the lightweight GLM.'], qwen: ['Gw Turbo, salah satu Qwen paling murah.', 'I am Turbo, one of the cheapest Qwens.'],
+  'chatgpt:4': ['Gw Astra, model frontier OpenAI.', 'I am Astra, the frontier model of OpenAI.'], 'claude:4': ['Gw Fable, satu tingkat di atas Opus.', 'I am Fable, one step above Opus.'], 'gemini:4': ['Gw Neon, dari keluarga Gemini 4.', 'I am Neon, of the Gemini 4 family.'],
+  'muse:4': ['Gw Wonder, model frontier pertama Meta.', 'I am Wonder, the first frontier model of Meta.'], 'grok:4': ['Gw Grok 4.7, bikinan xAI.', 'I am Grok 4.7, made by xAI.'], 'kimi:4': ['Gw K3, 2,8 triliun parameter, bobotnya kebuka.', 'I am K3, 2.8 trillion parameters, open weights.'],
+  'deepseek:4': ['Gw V4 Pro, kakaknya V4 Flash.', 'I am V4 Pro, big brother of V4 Flash.'], 'glm:4': ['Gw GLM 5.4, andalannya Z.ai.', 'I am GLM 5.4, the flagship of Z.ai.'], 'qwen:4': ['Gw Qwen4 Max, andalannya Alibaba.', 'I am Qwen4 Max, the flagship of Alibaba.'],
+};
 // every boss is harder than the one before, not only by ELO: less taking back, then a clock, then a shorter one
 const UNDOS = [Infinity, Infinity, 8, 6, 5, 4, 3, 2, 1], QUEST_TIME = ['off', 'off', 'off', 'off', 'off', '15|10', '15|10', '10|5', '10|0'], BOSS_TIME = ['off', '15|10', '15|10', '10|5', '10|0', '5|5', '5|5', '5|0', '3|2'];
 /** { time, undos } of one game in the story */
