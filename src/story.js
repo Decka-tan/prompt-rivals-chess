@@ -23,6 +23,9 @@ const LADDER = [ // easy openings for the first boss, the odd ones at the end
 ];
 // a quest is a game against one of the boss's crew, the small models of the same house. The boss himself only sits down for the duel
 export const CREW = { qwen: ['Qwen Turbo', 'Qwen Coder', 'Qwen Math'], glm: ['GLM Edge', 'GLM Flash', 'GLM Air'], deepseek: ['DeepSeek Lite', 'DeepSeek Coder', 'DeepSeek Math'], kimi: ['Moonlight', 'Kimi Linear', 'Kimi Dev'], grok: ['Grok Mini', 'Grok Code', 'Grok Fast'], muse: ['Llama', 'Llama Scout', 'Llama Maverick'], gemini: ['Gemma', 'Flash Lite', 'Flash'], claude: ['Haiku', 'Sonnet', 'Opus'], chatgpt: ['GPT Nano', 'GPT Mini', 'Codex'] };
+// a free game: the lower model of the house on Normal (one of the crew), its frontier model on Hardcore (face number 4)
+export const FRONTIER = { chatgpt: 'GPT Astra', claude: 'Fable', gemini: 'Neon', muse: 'Wonder', grok: 'Grok 4.7', kimi: 'Kimi K3', deepseek: 'V4 Pro', glm: 'GLM 5.4', qwen: 'Qwen4 Max' }, LOWER = { chatgpt: 1, claude: 1, gemini: 2, muse: 0, grok: 2, kimi: 0, deepseek: 0, glm: 2, qwen: 0 };
+export const modelOf = (id, hard = false) => `${id}:${hard ? 4 : LOWER[id]}`;
 export const faceOf = (id, quest) => quest === 'boss' || quest === null || quest === undefined ? id : `${id}:${quest}`, houseOf = face => face.split(':')[0];
 export const eloIn = (id, quest) => { const b = eloOf(id), i = ORDER.indexOf(id), under = i ? NORMAL[i - 1] : 300; return quest === 'boss' ? b : Math.round((under + (b - under) * (quest + 1) / 4) / 5) * 5; }; // three steps up to the boss
 export const QUESTS = Object.fromEntries(ORDER.map((id, i) => [id, LADDER[i]]));

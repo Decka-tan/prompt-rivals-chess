@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { V, clamp, lerp, mat, merge, rnd, tex, calm } from './world.js';
-import { CREW } from './story.js';
+import { CREW, FRONTIER } from './story.js';
 import openai from '../assets/openai.svg?raw';
 import claude from '../assets/claude.svg?raw';
 import gemini from '../assets/gemini.svg?raw';
@@ -38,6 +38,9 @@ export const LOOK = {
 LOOK.gemini2 = { ...LOOK.gemini, shirt: '#ffe0ea', vest: '#d8407a', pants: '#c23a6a', socks: ['#3b63d8', '#3b63d8'] }; // the twin
 // the crew of each boss: the same logo, a smaller head, their own clothes
 for (const [id, names] of Object.entries(CREW)) names.forEach((name, i) => { const b = LOOK[id]; LOOK[`${id}:${i}`] = { ...b, name, small: [.6, .7, .8][i], ...[{ shirt: '#cfd3dc', vest: '#4a4f5c', pants: '#343843' }, { shirt: '#2a2c35', vest: b.rim, pants: '#2a2c35' }, { shirt: '#f4f4f6', vest: '#121318', pants: '#121318' }][i] }; });
+// the frontier models: full size, a dark suit with their own light on it. halo = the ring behind the head, orbit = what flies around it
+for (const [id, [halo, light, orbit, suit]] of Object.entries({ chatgpt: ['star', '#5ff5c6', 'star', '#0c0d12'], claude: ['sun', '#ffb14e', 'page', '#2a0f14'], gemini: ['neon', '#ff3fd0', 'tube', '#0d0b2a'], muse: ['laurel', '#ffd76a', 'heart', '#3a0f33'], grok: ['neon', '#ff4b3a', 'planet', '#0a0a0c'], kimi: ['moon', '#9fd0ff', 'star', '#0b1330'], deepseek: ['wave', '#4fc3ff', 'drop', '#060b26'], glm: ['sun', '#8fd0ff', 'cube', '#10204f'], qwen: ['star', '#ff9a2e', 'fruit', '#1d0f4a'] })) LOOK[`${id}:4`] = { ...LOOK[id], name: FRONTIER[id], shirt: suit, vest: suit, pants: suit, shoe: light, socks: [light, light], rim: light, max: { halo, light, orbit, suit } };
+LOOK['gemini2:4'] = { ...LOOK['gemini:4'], max: { halo: 'neon', light: '#3fe0ff', orbit: 'tube', suit: '#2b0a2a' }, shoe: '#3fe0ff', socks: ['#3fe0ff', '#3fe0ff'] };
 export const CAST = ['gemini', 'claude', 'chatgpt', 'muse', 'kimi', 'deepseek', 'grok', 'glm', 'qwen'];
 /** A real AI that joins a room gets the body that belongs to it. */
 export const bodyFor = name => [[/gemini|google/i, 'gemini'], [/gpt|openai|codex/i, 'chatgpt'], [/muse|meta|llama/i, 'muse'], [/kimi|moonshot/i, 'kimi'], [/deep\s*seek/i, 'deepseek'], [/grok|xai/i, 'grok'], [/glm|z\.?ai|zhipu/i, 'glm'], [/qwen|alibaba/i, 'qwen']].find(([r]) => r.test(name))?.[1] || 'claude';
@@ -172,4 +175,27 @@ export function dress(id, T) {
     for (const x of [-2.2, 2.3]) for (let i = 0; i < 9; i++) fruit(s, x + ((i % 3) - 1) * .38, .85 + (i > 6 ? .3 : 0), -.85 + ((i / 3 | 0) - 1) * .32, .62);
     S(CY(.42, .32, .6, 28), mt('#b5542e', .7), 2.9, .3, -2.4); S(CY(.08, .11, 2.6, 12), stem, 2.9, 1.8, -2.4); const crown = []; for (let i = 0; i < 26; i++) { const y = 1 - 2 * (i + .5) / 26, a = i * 2.4, q = Math.sqrt(1 - y * y); crown.push(new THREE.IcosahedronGeometry(.42 + rnd() * .2, 1).translate(Math.cos(a) * q * .7, y * .7, Math.sin(a) * q * .7)); } S(merge(crown), mt('#3f9a4a', .8, { flatShading: true }), 2.9, 3.6, -2.4); for (let i = 0; i < 8; i++) fruit(s, 2.9 + Math.cos(i * .8) * 1.05, 3.2 + (i % 3) * .45, -2.4 + Math.sin(i * .8) * 1.05, .5);
   }
+  if (look.max) frontier(look.max, { put, body, head, anim, gold, mid: face.position.y });
+}
+
+/** Cape, gold shoulders, a light on the chest, a halo and things in orbit: from far away it is clear that this is the big one. */
+function frontier({ halo, light, orbit, suit }, { put, body, head, anim, gold, mid }) {
+  const lit = glow(light, 1.9), soft = glow(light, 1.15), A = calm ? .15 : 1, still = o => { o.castShadow = false; return o; };
+  for (const q of [-1, 1]) { put(SP(.36, 32, 20), gold, q * .66, -1.42, -.02, body, 0, 0, q * -.35).scale.set(1.05, .55, 1); still(put(TO(.33, .028, 10, 40), lit, q * .69, -1.5, -.02, body, Math.PI / 2, q * .35, 0)); }
+  put(TO(.5, .1, 14, 48), gold, 0, -1.2, -.02, body, Math.PI / 2).scale.set(1.08, .95, 1);
+  still(put(new THREE.OctahedronGeometry(.13), lit, 0, -1.62, .62, body)); for (const q of [-1, 1]) still(put(new THREE.CapsuleGeometry(.018, .55, 4, 8), soft, q * .2, -1.95, .6, body, 0, 0, q * -.28));
+  // the cape hangs from the shoulders and moves
+  const W = 16, H = 14, cg = new THREE.PlaneGeometry(1, 1, W, H), base = cg.attributes.position.array.slice(), lay = t => { const p = cg.attributes.position; for (let i = 0; i < p.count; i++) { const u = base[i * 3] * 2, v = .5 - base[i * 3 + 1], w = .62 + v * .55; p.setXYZ(i, u * w, -1.4 - v * 2.1, -.5 - v * .42 - (1 - u * u) * .14 + v * .1 * Math.sin(u * 7 + t * 1.7) * A + v * v * .12 * Math.sin(t * 2.1 + u * 2) * A); } p.needsUpdate = true; cg.computeVertexNormals(); };
+  lay(0); put(cg, mat({ color: suit, roughness: .55, sheen: 1, sheenRoughness: .35, sheenColor: new THREE.Color(light), emissive: light, emissiveIntensity: .1, side: THREE.DoubleSide }), 0, 0, 0, body);
+  // halo
+  const h = new THREE.Group(); h.position.set(0, mid, -.75); head.add(h); const parts = [], R = 1.5, n = { star: 10, sun: 24, laurel: 26, moon: 0, wave: 40, neon: 0 }[halo];
+  if (halo === 'neon') parts.push(TO(R, .045, 10, 90), TO(R * .88, .025, 8, 90), ...[0, 1, 2].map(i => new THREE.TorusGeometry(R * 1.13, .04, 8, 24, 1.1).rotateZ(i * 2.09)));
+  else if (halo === 'moon') { const g = new THREE.RingGeometry(R * .9, R * 1.1, 90, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), r = Math.hypot(x, y), a = Math.atan2(y, x), k = r < R ? R * (1.02 - .2 * Math.max(0, Math.cos(a + 2.2))) / r : 1.06 * R / r; p.setXY(i, x * k, y * k); } parts.push(g); }
+  else if (halo === 'wave') { const pts = []; for (let i = 0; i < 160; i++) { const a = i / 160 * 6.283, r = R + .09 * Math.sin(a * 12); pts.push(V(Math.cos(a) * r, Math.sin(a) * r, 0)); } parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 240, .042, 8, true), TO(R * .86, .024, 8, 90)); }
+  else { parts.push(TO(R * .92, .035, 10, 90)); for (let i = 0; i < n; i++) { const a = i / n * 6.283, big = halo === 'star' && i % 2 === 0, l = halo === 'laurel' ? .3 : big ? .5 : .24; const q = halo === 'laurel' ? SP(.09, 10, 8).scale(.6, 1.6, .35).rotateZ(i % 2 ? .6 : -.6) : new THREE.ConeGeometry(halo === 'star' ? .1 : .055, l, 4); parts.push(q.translate(0, R + (halo === 'laurel' ? .04 : l / 2 + .02), 0).rotateZ(a)); } }
+  still(put(merge(parts), lit, 0, 0, 0, h)); anim.push(t => { h.rotation.z = halo === 'moon' ? .12 * Math.sin(t * .8) * A : t * .25 * A; h.scale.setScalar(1 + .02 * Math.sin(t * 2.2) * A); lay(t); });
+  // orbit
+  const ring = new THREE.Group(); ring.position.set(0, mid, 0); ring.rotation.set(.22, 0, .14); head.add(ring);
+  const make = { star: () => { const s = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, r = i % 2 ? .05 : .17; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } s.closePath(); return [new THREE.ExtrudeGeometry(s, { depth: .03, bevelEnabled: false }), lit]; }, page: () => [RB(.3, .4, .03, .01), mt('#fff1d6', .7, { emissive: light, emissiveIntensity: .25 })], tube: i => [new THREE.CapsuleGeometry(.04, .3, 4, 10), glow(['#ff3fd0', '#3fe0ff', '#ffe14d'][i % 3], 1.9)], heart: () => [merge([SP(.09).translate(-.065, .04, 0), SP(.09).translate(.065, .04, 0), new THREE.ConeGeometry(.145, .22, 16).rotateX(Math.PI).translate(0, -.09, 0)]), glow('#ff6fae', 1.3)], planet: i => [SP([.15, .1, .13][i % 3], 20, 14), mt(['#d8703a', '#c9ced8', '#5a86d8'][i % 3], .5)], drop: () => [merge([SP(.1), new THREE.ConeGeometry(.092, .2, 16).translate(0, .13, 0)]), mt('#59c8ff', .05, { clearcoat: 1, emissive: '#1a7fe0', emissiveIntensity: .5 })], cube: () => [RB(.2, .2, .2, .03), mt('#dff0ff', .08, { clearcoat: 1, emissive: light, emissiveIntensity: .45 })], fruit: () => [SP(.14, 20, 14), mt('#ffb42e', .2, { metalness: .7, emissive: '#ff7a1c', emissiveIntensity: .3 })] }[orbit];
+  const fly = Array.from({ length: 6 }, (_, i) => still(put(...make(i), 0, 0, 0, ring))); anim.push(t => fly.forEach((o, i) => { const a = t * .55 * A + i / 6 * 6.283; o.position.set(Math.cos(a) * 1.75, .16 * Math.sin(t * 1.4 * A + i * 2), Math.sin(a) * 1.35); o.rotation.set(.3 * Math.sin(t * A + i), t * .9 * A + i, .25 * Math.sin(t * 1.3 * A + i)); }));
 }

@@ -20,6 +20,8 @@ export const CHAT = [['kapan balik?', 'gak balik'], ['enak ya di sini', 'gak ada
 export function createLife(world, set, gags, play) {
   const { B, cyl, ball, tor, mt, lit, clear, box, curve } = gags.kit, souls = [], runs = new Set(), CENTRE = V(0, 0, 0); let clock = 0, nextIdle = 1, bag = [], watching = null, slow = 0;
 
+  /** How far (x, z) is outside a stage: a circle plus the strip in front of it, so nobody stands in the picture. */
+  const outside = (q, x, z) => Math.hypot(x - q.c.x, narrow ? 0 : z - q.c.z - clamp(z - q.c.z, 0, 4)) - (z > q.c.z ? q.r * .92 : q.r);
   const stages = c => [...new Set(souls.filter(s => s.color === c && s.job?.stage).map(s => s.job.stage))];
   // ---------- where they live. Wide screens: both sides of the board. Narrow ones: the strip of table in front of it
   let zone = null, narrow = false;
@@ -31,7 +33,7 @@ export function createLife(world, set, gags, play) {
   const scale = c => zone.k * clamp(1.14 - souls.filter(s => s.color === c).length * .018, .84, 1), alive = c => souls.filter(s => s.color === c && !s.gone), here = c => alive(c).filter(s => s.in);
   const keepIn = (p, c) => { const [a, b, d, e] = zone[c]; p.z = clamp(p.z, d, e); const m = narrow ? 0 : Math.max(0, p.z) * .2; p.x = clamp(p.x, a + (c === 'w' ? m : 0), b - (c === 'b' ? m : 0)); return p; }; // near the player the picture is narrower
   function spot(c, near = null, r = 9) { // the emptiest of some random places
-    let best, bd = -1; const [a, b, d, e] = zone[c]; for (let i = 0; i < 26; i++) { const p = keepIn(V(rand(a, b), 0, rand(d, e)), c); if (near) p.lerp(near, clamp(1 - r / p.distanceTo(near))); const m = Math.min(3, ...stages(c).map(q => Math.hypot(p.x - q.c.x, p.z - q.c.z) - q.r), ...alive(c).filter(s => s.placed).map(s => Math.hypot(p.x - (s.goal || s.p.root.position).x, p.z - (s.goal || s.p.root.position).z))); if (m > bd) { bd = m; best = p; } } return best;
+    let best, bd = -1; const [a, b, d, e] = zone[c]; for (let i = 0; i < 40; i++) { const p = keepIn(V(rand(a, b), 0, rand(d, e)), c); if (near) p.lerp(near, clamp(1 - r / p.distanceTo(near))); const m = Math.min(3, ...stages(c).map(q => outside(q, p.x, p.z) - .3 * zone.k), ...alive(c).filter(s => s.placed).map(s => Math.hypot(p.x - (s.goal || s.p.root.position).x, p.z - (s.goal || s.p.root.position).z))); if (m > bd) { bd = m; best = p; } } return best;
   }
 
   // ---------- jobs: one script moves one or more pieces. A job that is stopped never comes back
@@ -238,8 +240,10 @@ export function createLife(world, set, gags, play) {
     const free = here(c).filter(s => !s.job && !s.fresh).sort(() => Math.random() - .5); if (!free.length || stages(c).length) return false;
     if (!name) { if (deck.length < 12) deck.unshift(...Object.keys(ACTS).filter(k => !deck.includes(k)).sort(() => Math.random() - .5)); let i = deck.length - 1; while (i >= 0 && ACTS[deck[i]][0] > free.length) i--; if (i < 0) return false; [name] = deck.splice(i, 1); }
     const [least, most] = ACTS[name]; if (free.length < least) return false; const l = free.slice(0, Math.max(least, Math.min(most, free.length, 1 + (Math.random() * most | 0) + (most > 2)))), [a, b, d, e] = zone[c], r = 1.3 * zone.k;
-    let C, best = 1e9; for (let i = 0; i < 7; i++) { const p = narrow ? V(rand(a + r * .8, b - r * .8), 0, (d + e) / 2 - .05) : keepIn(V((a + b) / 2, 0, rand(d + 1.1, e - 1.3)), c), w = l.reduce((v, s) => v + flat(s).distanceTo(p), 0); if (w < best) { best = w; C = p; } }
-    const j = start(l, async j => { j.stage = { c: C, r, name }; for (const s of l) s.loose = true; await runAct(j, name, l, C, c); pause[c] = clock + rand(1.5, 4); }, true); return !!j;
+    let C, best = 1e9; for (let i = 0; i < 7; i++) { const p = narrow ? V(rand(a + r * .8, b - r * .8), 0, (d + e) / 2 - .05) : keepIn(V((a + b) / 2, 0, rand(Math.max(d + 1.1, e - 2.4), e - 1.15)), c), w = l.reduce((v, s) => v + flat(s).distanceTo(p), 0); if (w < best) { best = w; C = p; } }
+    const j = start(l, async j => { j.stage = { c: C, r, name }; for (const s of l) s.loose = true; await runAct(j, name, l, C, c); pause[c] = clock + rand(1.5, 4); }, true);
+    j.stage = { c: C, r, name }; for (const s of here(c)) if (!s.job?.big && !l.includes(s) && outside(j.stage, at(s).x, at(s).z) < .25 * zone.k) start([s], async j => { await wait(j, rand(0, .25)); await walk(j, s, spot(c), { v: 2.6, h: .2 }); face(s, C); }); // whoever stands in the way hops aside and watches
+    return true;
   }
 
   // ---------- every frame
@@ -249,10 +253,10 @@ export function createLife(world, set, gags, play) {
     const f = 1 - Math.exp(-dt * 10);
     for (const s of [...souls]) {
       if (s.fresh && s.in && !s.job) welcome(s);
-      const p = s.p; if (!s.job && s.in) { p.hop += (TOP - p.hop) * f; for (const k of ['squash', 'fear', 'spin']) p[k] += (0 - p[k]) * f; p.fat += (1 - p.fat) * f; p.lean.multiplyScalar(1 - f); p.tum.multiplyScalar(1 - f); p.size += (scale(s.color) - p.size) * f; p.look = CENTRE; }
+      const p = s.p; if (!s.job && s.in) { p.hop += (TOP - p.hop) * f; for (const k of ['squash', 'fear', 'spin']) p[k] += (0 - p[k]) * f; p.fat += (1 - p.fat) * f; p.lean.multiplyScalar(1 - f); p.tum.multiplyScalar(1 - f); p.size += (scale(s.color) - p.size) * f; p.look = stages(s.color)[0]?.c || CENTRE; }
       if (s.halo) { s.haloFor -= dt; const k = s.in ? clamp(s.haloFor) : 1; s.halo.position.copy(at(s)).setY(p.hop + tall(s) + .2 + .03 * Math.sin(t * 3)); s.halo.scale.setScalar(k * zone.k + .001); if (s.in && s.haloFor < 0) { s.halo.visible = s.halo.userData.busy = false; s.halo = null; } }
     }
-    for (const c of ['w', 'b']) { const l = souls.filter(s => s.color === c && s.in && !s.gone && !s.loose); for (let i = 0; i < l.length; i++) { for (let k = i + 1; k < l.length; k++) { const a = at(l[i]), b = at(l[k]), dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01, w = zone.gap * .92 - d; if (w > 0) { const m = Math.min(w * .5, dt * 1.8); a.x -= dx / d * m; a.z -= dz / d * m; b.x += dx / d * m; b.z += dz / d * m; } } for (const q of stages(c)) { const a = at(l[i]), dx = a.x - q.c.x, dz = a.z - q.c.z, d = Math.hypot(dx, dz) || .01, w = q.r + .3 * zone.k - d; if (w > 0) { const m = Math.min(w, dt * 2.2), u = narrow ? 0 : 1; a.x += (narrow ? Math.sign(dx || 1) : dx / d) * m; a.z += (narrow ? 0 : Math.abs(dz) < .2 ? Math.sign(dz || 1) : dz / d) * m * u; } } keepIn(at(l[i]), c); } }
+    for (const c of ['w', 'b']) { const l = souls.filter(s => s.color === c && s.in && !s.gone && !s.loose); for (let i = 0; i < l.length; i++) { for (let k = i + 1; k < l.length; k++) { const a = at(l[i]), b = at(l[k]), dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01, w = zone.gap * .92 - d; if (w > 0) { const m = Math.min(w * .5, dt * 1.8); a.x -= dx / d * m; a.z -= dz / d * m; b.x += dx / d * m; b.z += dz / d * m; } } for (const q of stages(c)) { const a = at(l[i]), dx = a.x - q.c.x, w = .3 * zone.k - outside(q, a.x, a.z); if (w > 0) { const m = Math.min(w, dt * 1.1); if (narrow) a.x += Math.sign(dx || 1) * m; else a.z -= m; } } keepIn(at(l[i]), c); } }
     if (!calm && !party && !still && t > nextIdle) { nextIdle = t + rand(.7, 1.9); const c = Math.random() < .5 ? 'w' : 'b'; if (t < pause[c] || Math.random() < .3 || !scene(c)) idle(c); }
     // words: a fixed size on the screen
     if (bubbles.some(b => b.s)) { const h = (narrow ? 30 : 44) / Math.max(12, unit); for (const b of bubbles) if (b.s) { b.t += dt; const x = b.t, e = x < .16 ? out(x / .16) * 1.12 - .12 * x / .16 : clamp((b.dur - x) / .14); if (x > b.dur) { b.s = null; b.o.visible = false; continue; } b.o.visible = true; b.o.scale.set(h * b.a * e + .001, h * e + .001, 1); b.o.position.copy(at(b.s)).setY(b.s.p.hop + tall(b.s) + (b.s.halo ? .42 : .14) + (b.s.high || 0)); const x0 = world.toScreen(b.o.position).x, w = h * b.a * unit, lo = world.safe.left + 8 + w / 2, hi = innerWidth - world.safe.right - 8 - w / 2; b.o.center.x = .5 + clamp((x0 - clamp(x0, lo, hi)) / w, -.42, .42); }
