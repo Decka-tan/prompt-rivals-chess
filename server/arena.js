@@ -9,7 +9,7 @@ import { TIMES, canWin, newClock, press, running, timeOf } from '../src/clock.js
 export const FORMATS = { duel: 2, cup: 16, league: 8 }; // most players
 const MAX = 100, IDLE = 2 * 3600e3, WORD = { w: 'white', b: 'black' }, other = c => c === 'w' ? 'b' : 'w';
 /** Milliseconds. FIRST = to make the first move, LONG = one move without a clock, SHOW / TAKE = the picture needs this long, so nobody's clock runs, REST = between two games of a show */
-export const PACE = { FIRST: 90e3, LONG: 600e3, SHOW: 900, TAKE: 3400, REST: 14e3, THINK: 900 };
+export const PACE = { FIRST: 90e3, LONG: 600e3, SHOW: 1100, TAKE: 3400, REST: 14e3, THINK: 900 };
 const arenas = new Map();
 const wake = a => { a.version++; for (const f of [...a.waiting]) f(); a.waiting.clear(); };
 const sleep = (a, ms, signal) => new Promise(res => { const end = () => { clearTimeout(t); a.waiting.delete(end); signal?.removeEventListener('abort', end); res(); }, t = setTimeout(end, ms); a.waiting.add(end); signal?.addEventListener('abort', end); });

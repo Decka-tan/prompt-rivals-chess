@@ -1,7 +1,7 @@
 // Living chess pieces: same shapes, eyes and colours as the videos, one mesh per piece plus its eyes.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { V, clamp, lerp, mat, merge, squarePos, calm, phone, tex } from './world.js';
+import { V, clamp, lerp, mat, merge, squarePos, isFlipped, calm, phone, tex } from './world.js';
 
 const base = [[0, 0], [.36, 0], [.39, .05], [.38, .11], [.31, .16], [.3, .2], [.25, .25]];
 const lathe = pts => new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(p => new THREE.Vector2(...p))).getPoints(phone ? 32 : 44), phone ? 24 : 32);
@@ -42,7 +42,7 @@ export function createPieces(world, model) {
     const eyes = world.add(EYES[type][1], me, V(0, EYES[type][0], 0), false, false, body);
     world.scene.add(root); if (sq) root.position.copy(squarePos(sq));
     // the small state below is what the moving parts of the game write to
-    const p = { type, color, sq, root, body, eyes, rn: Math.random(), yaw: 0, home: color === 'w' ? Math.PI : 0, hop: 0, squash: 0, lean: V(0, 0, 0), fear: 0, look: null, gone: false, lift: 0, liftNow: 0,
+    const p = { type, color, sq, root, body, eyes, rn: Math.random(), yaw: 0, get home() { return (color === 'w') !== isFlipped() ? Math.PI : 0; }, hop: 0, squash: 0, lean: V(0, 0, 0), fear: 0, look: null, gone: false, lift: 0, liftNow: 0,
       tum: V(0, 0, 0), spin: 0, size: 1, fat: 1, turn, soft: taken ? { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ox: 0, oy: 0, oz: 0, sx: 0, sz: 0, wx: 0, wz: 0, q: 0, wq: 0, on: false } : null, // tumbling round its middle, turning, size and width: used by the captures
       paint(c, glow = 0) { for (const o of body.children) if (o !== eyes) { o.userData.own ||= o.material; if (c === null) { if (o.material !== o.userData.own) { o.material.dispose(); o.material = o.userData.own; } continue; } if (o.material === o.userData.own) o.material = o.userData.own.clone(); o.material.color.set(c); o.material.emissive?.set(c).multiplyScalar(glow); } } };
     body.rotation.y = p.home; (taken ? crowd : pieces).push(p); return p;

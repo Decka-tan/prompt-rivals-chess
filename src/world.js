@@ -8,7 +8,9 @@ export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const lerp = (a, b, k) => a + (b - a) * k;
 export const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
-export const squarePos = s => V(s.charCodeAt(0) - 97 - 3.5, 0, 3.5 - (+s[1] - 1));
+let flipped = false; // true = the player has Black: the board lies the other way round, 8 near him, H on the left
+export const isFlipped = () => flipped;
+export const squarePos = s => { const k = flipped ? -1 : 1; return V((s.charCodeAt(0) - 100.5) * k, 0, (4.5 - s[1]) * k); };
 export const phone = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
 export const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const FLOOR = -4.435; // the mascot's soles
@@ -67,12 +69,13 @@ export async function createWorld(canvas) {
 
   // letters: A-H left to right near the player, numbers on the left, 1 near the player
   await Promise.all([document.fonts.load('78px "Archivo Black"'), document.fonts.load('78px Anton')]);
-  const label = (txt, x, z, ry, w, h, size) => {
+  const names = [new THREE.Group(), new THREE.Group()]; scene.add(...names); names[1].visible = false; // the letters for White's side and for Black's
+  const label = (txt, x, z, ry, w, h, size, on = scene) => {
     const cw = w > 1 ? 1024 : 128, ch = Math.round(cw * h / w);
     const m = add(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex(cw, ch, g => { g.fillStyle = '#ffc56b'; g.font = `${size}px "Archivo Black"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, cw / 2, ch / 2); }), transparent: true, roughness: .35, metalness: .6, polygonOffset: true, polygonOffsetFactor: -2 }), V(x, -.018, z));
-    m.rotation.set(-Math.PI / 2, 0, ry);
+    m.rotation.set(-Math.PI / 2, 0, ry); on.add(m);
   };
-  for (let i = 0; i < 8; i++) { label('ABCDEFGH'[i], i - 3.5, 4.36, 0, .42, .42, 95); label('' + (8 - i), -4.36, i - 3.5, 0, .42, .42, 95); }
+  for (let i = 0; i < 8; i++) for (const k of [0, 1]) { label('ABCDEFGH'[k ? 7 - i : i], i - 3.5, 4.36, 0, .42, .42, 95, names[k]); label('' + (k ? i + 1 : 8 - i), -4.36, i - 3.5, 0, .42, .42, 95, names[k]); }
   label('PROMPT RIVALS', 4.37, 0, Math.PI / 2, 3.6, .46, 100);
 
   // room: one colour per AI, with out-of-focus lamps
@@ -163,6 +166,6 @@ export async function createWorld(canvas) {
   const toScreen = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H }; };
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(V(0, 1, 0), 0);
   const toBoard = (x, y) => { ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), cam); return ray.ray.intersectPlane(plane, V(0, 0, 0)); };
-  const api = { sways: true, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, draw: (moving = true) => { if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
+  const api = { sways: true, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, draw: (moving = true) => { if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
   return api;
 }

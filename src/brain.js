@@ -59,3 +59,12 @@ export async function openRoom(seats) {
     leave(close) { stop.abort(); if (close) post('close', id).catch(() => {}); },
   };
 }
+
+// ---------- a tournament (server/arena.js)
+export const arenaCall = (what, body) => post('arena/' + what, body);
+/** Asks for the state over and over. see(view) on every change, trouble(true) while the server is away, lost() when it is gone. Returns stop(). */
+export function followArena(code, see, trouble, lost) {
+  const stop = new AbortController(); let seen = -1;
+  (async () => { while (!stop.signal.aborted) { try { const v = await post('arena/wait', { code, seen }, stop.signal); trouble(false); if (v.version !== seen) { seen = v.version; see(v); } } catch (e) { if (stop.signal.aborted) return; if (e.status && e.status < 500 && e.status !== 429) { lost(); return; } trouble(true); await new Promise(r => setTimeout(r, e.status === 429 ? 15000 : 2000)); } } })();
+  return () => stop.abort();
+}
