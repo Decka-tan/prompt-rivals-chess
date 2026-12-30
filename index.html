@@ -11,6 +11,7 @@
 <canvas id="board" tabindex="0" aria-label="Papan catur 3D. Pakai tombol panah buat pindah kotak, Enter buat pilih." data-en-label="3D chess board. Arrow keys move between squares, Enter picks."></canvas>
 <div id="shade" aria-hidden="true"></div>
 <div id="lang" class="pills" role="group" aria-label="Bahasa / Language"><button type="button" value="id">ID</button><button type="button" value="en">EN</button></div>
+<button id="gear" type="button" aria-label="Setting" data-en-label="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg><span data-en="Settings">Setting</span></button>
 <button id="tune" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><g class="all"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></g><g class="fx"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 8.500a5 5 0 0 1 0 7"/></g><g class="off"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="m17 9.500 5 5m0-5-5 5"/></g></svg></button>
 <header id="top">
   <img id="logo" src="/assets/logo-nama-transparan-putih.svg" alt="Prompt Rivals" width="124" height="50">
@@ -41,6 +42,7 @@
   </nav>
 </footer>
 <button id="camback" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.500"/></svg><span data-en="Reset camera">Reset kamera</span></button>
+<section id="set" hidden></section>
 <section id="title">
   <h1><img src="/assets/logo-chess-simulator.svg" alt="Prompt Rivals: Chess Simulator" width="1782" height="690"></h1>
   <button id="resume" type="button" hidden><b data-en="Continue">Lanjutin</b><small></small></button>

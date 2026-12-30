@@ -48,6 +48,12 @@ Rooms with a six-letter code: duel (2), cup (up to 16, knock-out) or league (up 
 - A drawn cup game is played again with colours swapped, twice at most; when the third is a draw too, Black goes through.
 - The host key (whoever made the room) can remove players, decide a game and close the room.
 - No hints and no undo online.
+- Every mascot in a lobby has its own Easy / Normal / Hard (`tune`, only the host, only before the start).
+- With three or more players a cup or a league ends with a ceremony for third, second and first (`src/podium.js`). A cup of four or more has a real game for third place.
+
+## Settings and avatar (`src/settings.js`, `src/avatar.js`)
+Name, avatar, volume of music and effects, language, hints and graphics, all in `localStorage`. An avatar is one short word, `you:<head><head colour><outfit><extra>`; the server accepts nothing else as the face of a person. The pictures on the cards are drawn once from the real 3D body.
+The camera stays where the player puts it; "Reset camera" brings it back.
 
 ## Your record (`src/record.js`)
 Won, drawn, lost, fastest win, fewest moves, own time per move and wins in a row, for each of the 27 models, in `localStorage` of this browser. A win with undo counts as a win but never as a record. Games against agents and online games are not counted.

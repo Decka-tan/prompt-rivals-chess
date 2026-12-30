@@ -7,6 +7,7 @@ import { record } from './standings.js';
 import { TIMES, canWin, newClock, press, running, timeOf } from '../src/clock.js';
 
 export const FORMATS = { duel: 2, cup: 16, league: 8 }; // most players
+const AVATAR = /^you:[0-8][0-7][0-7][0-5]$/; // src/avatar.js
 const MAX = 100, IDLE = 2 * 3600e3, WORD = { w: 'white', b: 'black' }, other = c => c === 'w' ? 'b' : 'w';
 /** Milliseconds. FIRST = to make the first move, LONG = one move without a clock, SHOW / TAKE = the picture needs this long, so nobody's clock runs, REST = between two games of a show */
 export const PACE = { FIRST: 90e3, LONG: 600e3, SHOW: 1100, TAKE: 3400, REST: 14e3, THINK: 900 };
@@ -31,7 +32,7 @@ function sit(a, p) {
   if (a.state !== 'lobby') throw new Refused(409, 'It has already started'); if (a.players.length >= FORMATS[a.format]) throw new Refused(409, 'Every seat is taken');
   p.name = free(a, p.name); p.id = a.nextId++; a.players.push(p); wake(a); return p;
 }
-export function join(code, { name, face } = {}) { const a = find(code), p = sit(a, { kind: 'person', name: clean(name, 18) || 'Player', face: typeof face === 'string' && Object.hasOwn(BOTS, face) ? face : 'claude', token: token() }); return { code: a.code, id: p.id, token: p.token }; }
+export function join(code, { name, face } = {}) { const a = find(code), p = sit(a, { kind: 'person', name: clean(name, 18) || 'Player', face: typeof face === 'string' && (Object.hasOwn(BOTS, face) || AVATAR.test(face)) ? face : 'you:0262', token: token() }); return { code: a.code, id: p.id, token: p.token }; }
 export function addBot(a, { foe, name, elo } = {}) { if (typeof foe !== 'string' || !Object.hasOwn(BOTS, foe) || !Number.isInteger(elo) || elo < 100 || elo > 2500) throw new Refused(422, 'Unknown mascot'); sit(a, { kind: 'bot', name: clean(name, 18) || BOTS[foe], face: foe, elo }); return view(a); }
 /** Another strength for a mascot that already sits there */
 export function tune(a, { id, name, elo } = {}) { if (a.state !== 'lobby') throw new Refused(409, 'It has already started'); const p = a.players.find(p => p.id === id && p.kind === 'bot'); if (!p || !Number.isInteger(elo) || elo < 100 || elo > 2500) throw new Refused(422, 'Unknown mascot'); p.elo = elo; p.name = free(a, clean(name, 18) || BOTS[p.face], p); wake(a); return view(a); }

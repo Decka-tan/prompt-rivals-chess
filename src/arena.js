@@ -2,13 +2,13 @@
 // The server (server/arena.js) decides everything; `on` holds what the page can do (see createArena in main.js).
 import { arenaCall, followArena } from './brain.js';
 import { newClock } from './clock.js';
-const ME = 'prompt-rivals-arena', WHO = 'prompt-rivals-name', TIMES = ['off', '1|0', '3|2', '5|0', '10|0', '15|10', 'm10', 'm30'];
+const ME = 'prompt-rivals-arena', TIMES = ['off', '1|0', '3|2', '5|0', '10|0', '15|10', 'm10', 'm30'];
 
 export function createArena(on) {
-  const { el, t, avatar, tint, LOOK, RANK } = on, root = document.getElementById('arena');
+  const { el, t, avatar, tint, LOOK, RANK, you } = on, root = document.getElementById('arena');
   let me = null, v = null, stop = null, got = 0, room = null, off = false, note = '', noteTimer = 0, drawn = '', edit = false; // me = { code, key?, token?, id? }; v = the last view; room = the game on the board
-  const who = on.stored(WHO) || {}, form = { name: typeof who.name === 'string' ? who.name : '', face: RANK.includes(who.face) ? who.face : 'claude', tier: 2, format: 'cup', time: '3|2', show: true, code: '', tool: false };
-  const player = id => v.players.find(p => p.id === id), faceOf = p => p.kind === 'bot' ? on.modelOf(p.face, on.tierOf(p.elo)) : p.kind === 'agent' ? on.bodyFor(p.name) : p.face, host = () => !!me?.key, inIt = () => !!me?.token && v?.players.some(p => p.id === me.id);
+  const form = { tier: 2, format: 'cup', time: '3|2', show: true, code: '', tool: false };
+  const player = id => v.players.find(p => p.id === id), faceOf = p => p.kind === 'bot' ? on.modelOf(p.face, on.tierOf(p.elo)) : p.kind === 'agent' ? on.bodyFor(p.name) : p.face.startsWith('you:') ? on.person(p.face) : p.face, host = () => !!me?.key, inIt = () => !!me?.token && v?.players.some(p => p.id === me.id);
   const FORMAT = { duel: () => 'Duel', cup: () => t('Cup', 'Cup'), league: () => t('Liga', 'League') };
   function roundName(r) { if (v.format === 'duel') return 'Duel'; if (v.format === 'league') return `${t('Babak', 'Round')} ${r + 1}`; const left = v.rounds.length - r; return left === 1 ? 'Final' : left === 2 ? 'Semifinal' : left === 3 ? t('Perempat final', 'Quarter-final') : t('16 besar', 'Round of 16'); }
   const labelOf = m => (m.bronze ? t('Perebutan juara 3', 'Third place') : roundName(m.round)) + (m.no > 1 ? `, game ${m.no}` : ''), keyOf = m => `${v.edition}.${m.id}.${m.no}`, live = () => v?.matches.filter(m => m.state === 'live') || [], own = () => inIt() && live().find(m => m.w === me.id || m.b === me.id);
@@ -20,7 +20,7 @@ export function createArena(on) {
   const quiet = p => p.catch(() => {}), remember = () => on.keep(ME, me);
 
   // ---------- the state comes in
-  function take(n) { if (v && n.code === v.code && n.version < v.version) return; v = n; got = performance.now(); if (v.state === 'live') saw = v.edition + v.code; room?.news(); draw(); auto(); on.says(); }
+  function take(n) { if (v && n.code === v.code && n.version < v.version) return; v = n; got = performance.now(); if (v.state === 'live') saw = v.edition + v.code; room?.news(); draw(); auto(); on.says(); on.label(); }
   function auto() { // a new game: mine always, in a show everybody watches the same one
     if (off || !['arena', 'play'].includes(on.here())) return; const m = own() || (v.show && live()[0]); if (m && keyOf(m) !== api.shown) enter(m);
   }
@@ -30,7 +30,7 @@ export function createArena(on) {
     const { no, id } = m, edition = v.edition, wait = new Set(), color = inIt() ? m.w === me.id ? 'w' : m.b === me.id ? 'b' : null : null, people = { w: player(m.w), b: player(m.b) }; let snap = m, at = got;
     const state = () => ({ game: no, moves: snap.moves, says: snap.says, ready: true }), r = {
       online: true, key: keyOf(m), no, mine: color, time: v.time, label: `${v.format === 'duel' ? '' : `${FORMAT[v.format]()}, `}${labelOf(m)}`, get match() { return snap; }, get state() { return state(); },
-      sides() { const one = c => c === color ? { kind: 'you', name: t('Lu', 'You'), foe: people[c].face } : { kind: 'agent', name: people[c].name, foe: faceOf(people[c]), person: people[c].kind === 'person' }; return { w: one('w'), b: one('b') }; },
+      sides() { const one = c => c === color ? { kind: 'you', name: t('Lu', 'You'), foe: faceOf(people[c]) } : { kind: 'agent', name: people[c].name, foe: faceOf(people[c]), person: people[c].kind === 'person' }; return { w: one('w'), b: one('b') }; },
       news() { const n = v.edition === edition && v.matches.find(x => x.id === id); if (!n) return; snap = n.no === no ? n : { ...n, moves: snap.moves, says: snap.says, clock: snap.clock }; if (n.no === no) at = got; for (const f of [...wait]) f(); },
       until: ok => new Promise(res => { const f = () => { if (!ok(state())) return; wait.delete(f); res(state()); }; f.res = res; wait.add(f); f(); }), end() { for (const f of wait) f.res(null); wait.clear(); },
       async move(lan, count) { for (let i = 0; ; i++) try { take(await arenaCall('move', { ...me, match: id, move: lan, count })); return; } catch (e) { if (e.status || i > 5) throw e; await new Promise(r => setTimeout(r, 1200)); } },
@@ -42,7 +42,7 @@ export function createArena(on) {
   function gone() { stop?.(); stop = null; me = v = null; room?.end(); room = null; api.shown = ''; remember(); if (on.here() === 'play') api.open(); tell(t('Turnamennya udah ditutup', 'This tournament was closed')); }
   async function make() { const r = await call('open', { format: form.format, time: form.time, show: form.show }); me = { code: r.code, key: r.key }; remember(); follow(); }
   async function visit(code) { const r = await call('wait', { code, seen: -1 }); me = me?.code === r.code ? me : { code: r.code }; remember(); follow(); take(r); }
-  async function join() { const r = await call('join', { name: form.name.trim() || LOOK[form.face].name, face: form.face }); Object.assign(me, { token: r.token, id: r.id }); on.keep(WHO, { name: form.name, face: form.face }); remember(); drawn = ''; draw(); }
+  async function join() { const r = await call('join', { name: you.name.trim() || t('Pemain', 'Player'), face: you.face }); Object.assign(me, { token: r.token, id: r.id }); remember(); drawn = ''; draw(); }
   async function quit() { if (host()) { await quiet(call('close')); } else if (inIt()) await quiet(call('leave')); const was = me; stop?.(); stop = null; me = v = null; room?.end(); room = null; api.shown = ''; if (was) remember(); note = ''; draw(); }
   const bot = (foe, tier = form.tier) => { const id = on.modelOf(foe, tier); return call('bot', { foe, name: LOOK[id].name, elo: on.eloOf(foe, tier) }); };
   async function fill() { const free = RANK.filter(f => !v.players.some(p => p.kind === 'bot' && p.face === f)), want = v.format === 'duel' ? 2 : 8; for (const f of free) { if (v.players.length >= want) break; await bot(f); } }
@@ -71,13 +71,16 @@ export function createArena(on) {
     for (let i = v.players.length; i < Math.min(v.max, Math.max(2, v.format === 'duel' ? 2 : v.players.length <= 4 ? 4 : v.players.length <= 8 ? 8 : 16)); i++) l.append(el('li', t('Kosong', 'Free'), 'free')); return l;
   }
   function lobby() {
-    const faces = el('div', undefined, 'faces'), full = v.players.length >= v.max; faces.append(...RANK.map(f => { const b = el('button'); b.type = 'button'; b.style.setProperty('--c', tint(f)); b.append(avatar(f)); b.setAttribute('aria-label', LOOK[f].name); b.setAttribute('aria-pressed', f === form.face); b.onclick = () => { form.face = f; on.play('tick'); for (const o of faces.children) o.setAttribute('aria-pressed', o === b); }; return b; }));
-    const mine = el('div', undefined, 'line'); mine.append(field(form.name, t('Nama lu', 'Your name'), 18, s => { form.name = s; }, () => quiet(join())), btn(t('Ikut main', 'Play'), join, 'go'));
-    const bots = el('div', undefined, 'line'); bots.append(pills([[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], form.tier, x => { form.tier = x; }), btn(t('+ Maskot', '+ Mascot'), () => bot(form.face)), btn(v.format === 'duel' ? t('Isi', 'Fill') : t('Isi sampai 8', 'Fill to 8'), fill));
+    const full = v.players.length >= v.max, mine = el('div', undefined, 'mine'), face = el('button', undefined, 'face'); face.type = 'button'; face.style.setProperty('--c', tint(you.face)); face.append(avatar(you.face), el('small', t('Ubah', 'Edit'))); face.setAttribute('aria-label', t('Ubah avatar', 'Edit avatar')); face.onclick = () => on.settings('me');
+    mine.append(face, field(you.name, t('Nama lu', 'Your name'), 18, s => on.rename(s), () => quiet(join())), btn(t('Ikut main', 'Play'), join, 'go'));
+    // a tap on a face puts that mascot in, as strong as the step above it says
+    const faces = el('div', undefined, 'faces'), tell = () => { for (const b of faces.children) { const id = on.modelOf(b.value, form.tier); b.lastElementChild.textContent = LOOK[id].name.replace(/^(GPT|Grok|Kimi|DeepSeek|GLM|Qwen) /, ''); b.setAttribute('aria-label', `${t('Tambah', 'Add')} ${LOOK[id].name}, ELO ${on.eloOf(b.value, form.tier)}`); } };
+    faces.append(...RANK.map(f => { const b = btn('', () => bot(f)); b.value = f; b.style.setProperty('--c', tint(f)); b.append(avatar(f), el('small')); return b; })); tell();
+    const bots = [pills(LEVEL.map((n, i) => [i, n, `ELO ${on.eloOf(RANK.at(-1), i)}–${on.eloOf(RANK[0], i)}`]), form.tier, x => { form.tier = x; tell(); }, 'two'), faces, btn(v.format === 'duel' ? t('Isi yang kosong', 'Fill up') : t('Isi sampai 8', 'Fill to 8'), fill)];
     const local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname), link = `${location.origin}/?room=${v.code}`;
     const left = box(`${t('Pemain', 'Players')} ${v.players.length}/${v.max}`, seatsList(), host() ? Object.assign(btn(t('Mulai', 'Start'), () => call('start'), 'go start'), { disabled: v.players.length < 2 }) : el('p', t('Nunggu yang bikin mulai.', 'Waiting for the host to start.')));
     const agent = el('details'); agent.open = form.tool; agent.ontoggle = () => { form.tool = agent.open; }; agent.append(el('summary', t('Ajak agent', 'Invite an agent')), el('small', t('Sekali aja, di terminal:', 'Once, in a terminal:')), copy(`claude mcp add --transport http prompt-rivals ${location.origin}/mcp`, 'MCP'), el('small', t('Terus kirim ke agent-nya:', 'Then send this to the agent:')), copy(t(`Main catur di Prompt Rivals, kode ${v.code}. Main terus sampai turnamennya kelar.`, `Play chess on Prompt Rivals, code ${v.code}. Keep playing until the tournament is over.`), 'Agent'));
-    return [left, el('div', undefined, 'col')].map((c, i) => { if (i) c.append(...[(!full && (!inIt() || host())) && box(inIt() ? t('Tambah maskot', 'Add a mascot') : t('Pilih muka', 'Pick a face'), faces, !inIt() && mine, host() && bots), box(t('Ajak orang', 'Invite people'), copy(link, 'Link'), local && el('small', t('Link ini baru kebuka di komputer ini.', 'This link only opens on this computer for now.')), agent)].filter(Boolean)); return c; });
+    return [left, el('div', undefined, 'col')].map((c, i) => { if (i) c.append(...[!full && !inIt() && box(t('Lu', 'You'), mine), !full && host() && box(t('Tambah maskot', 'Add a mascot'), ...bots), box(t('Ajak orang', 'Invite people'), copy(link, 'Link'), local && el('small', t('Link ini baru kebuka di komputer ini.', 'This link only opens on this computer for now.')), agent)].filter(Boolean)); return c; });
   }
   const scoreOf = (m, id) => { let s = 0, any = false; for (const g of m.games) { any = true; s += !g.top ? .5 : g[g.top] === id ? 1 : 0; } return any ? String(s).replace('.5', '½').replace(/^0½/, '½') : ''; };
   function tie(m) { // one match of the bracket
@@ -115,7 +118,7 @@ export function createArena(on) {
     shown: '', draw, get code() { return me?.code; }, get view() { return v; }, get me() { return me; }, form,
     /** The screen of the tournament. fresh = from the menu: go straight to a running game */
     open(fresh) { on.screen(); drawn = ''; draw(true); if (fresh) { api.shown = ''; if (v) auto(); } },
-    away() { api.shown = ''; }, nextLabel: () => v?.format === 'cup' ? t('Bagan', 'Bracket') : v?.format === 'league' ? t('Klasemen', 'Table') : t('Hasil', 'Result'),
+    away() { api.shown = ''; }, nextLabel: () => v?.state === 'over' && v.podium?.length === 3 && !on.calm ? t('Podium', 'Podium') : v?.format === 'cup' ? t('Bagan', 'Bracket') : v?.format === 'league' ? t('Klasemen', 'Table') : t('Hasil', 'Result'),
     start() { // a link with a code, or the tournament from before the reload
       const code = new URLSearchParams(location.search).get('room'), was = on.stored(ME); if (was && typeof was.code === 'string') me = was;
       if (code) { history.replaceState(null, '', location.pathname); if (me?.code !== code.toUpperCase()) me = null; api.open(); if (!me) quiet(visit(code)); } if (me) follow();

@@ -38,6 +38,7 @@ export const STANCE = {
   deepseek: t => ({ R: at(P.temple, .02 * Math.max(0, sin(t * 5))), L: TABLE, pit: .2, rol: -.12, lean: .06 }), // taps the side of the head
   glm: t => ({ R: P.cheek, L: at(TABLE, -.25, 0, .12), rol: .34 + .05 * sin(t * .7), pit: .3 + .12 * sin(t * .7), lean: .12, y: -.04 }), // half asleep on one hand
   qwen: t => ({ R: at(P.offer, 0, .05 * Math.abs(sin(t * 2.2))), L: TABLE, rol: .08, pit: .06, hold: 1 }), // an orange on the palm
+  you: t => ({ R: at(P.half, .05, .03 * sin(t * 2), 0, { f: [.16 + .16 * sin(t * 3), .94, .3] }), L: TABLE, rol: .06 * sin(t * .9), pit: .03 }), // a person says hello
   // Easy: the small models
   'chatgpt:5': t => ({ R: at(P.high, .05, .05 * Math.abs(sin(t * 3))), L: TABLE, rol: .1, y: .05 * Math.abs(sin(t * 3)) }), // hand up: a question
   'claude:5': t => ({ R: P.heart, L: P.heart2, rol: .1, pit: .12 }), // both hands on the chest
@@ -60,6 +61,6 @@ export const STANCE = {
   'qwen:4': t => { const v = .5 + .5 * sin(t * 2.6); return { R: at(P.offer, -.12, .32 + .02 * v, 0, { f: [-.1, .8, .5], n: [-.2, -.4, .9], c: [[.75 + .2 * v, .7], [.78 + .2 * v, .7], [.8 + .2 * v, .75], [.85 + .2 * v, .8], [.55, .5]] }), L: P.knuckle, rol: -.08, lean: .08, hold: 1 - .1 * v }; }, // squeezes it
 };
 /** What they do now and then while they wait, each in its own order. */
-export const HABITS = { chatgpt: ['clap', 'come'], claude: ['wag', 'watch'], gemini: ['cheer', 'clap'], muse: ['shrug', 'clap'], grok: ['watch', 'come'], kimi: ['drum', 'wag'], deepseek: ['drum', 'watch'], glm: ['drum', 'shrug'], qwen: ['come', 'drum'] };
+export const HABITS = { chatgpt: ['clap', 'come'], claude: ['wag', 'watch'], gemini: ['cheer', 'clap'], muse: ['shrug', 'clap'], grok: ['watch', 'come'], kimi: ['drum', 'wag'], deepseek: ['drum', 'watch'], glm: ['drum', 'shrug'], qwen: ['come', 'drum'], you: ['drum', 'clap', 'shrug'] };
 export const stanceOf = id => STANCE[id] || STANCE[id.split(':')[0]];
 export const habitsOf = id => HABITS[id.split(':')[0].replace('2', '')];

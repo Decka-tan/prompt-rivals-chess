@@ -4,6 +4,7 @@ import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { V, clamp, lerp, mat, merge, rnd, tex, calm } from './world.js';
 import { CREW, MODELS } from './story.js';
+import { FIRST, dressPerson, isYou, lookOf } from './avatar.js';
 import openai from '../assets/openai.svg?raw';
 import claude from '../assets/claude.svg?raw';
 import gemini from '../assets/gemini.svg?raw';
@@ -45,6 +46,8 @@ for (const [id, [halo, light, orbit, suit]] of Object.entries({ chatgpt: ['star'
 LOOK['gemini2:4'] = { ...LOOK['gemini:4'], max: { halo: 'neon', light: '#3fe0ff', orbit: 'tube', suit: '#2b0a2a' }, shoe: '#3fe0ff', socks: ['#3fe0ff', '#3fe0ff'] };
 for (const n of [5, 6]) LOOK[`gemini2:${n}`] = { ...LOOK[`gemini:${n}`], shirt: n === 5 ? '#d8407a' : '#ffe0ea', vest: n === 5 ? '#ffe0ea' : '#d8407a' };
 export const CAST = ['gemini', 'claude', 'chatgpt', 'muse', 'kimi', 'deepseek', 'grok', 'glm', 'qwen'];
+/** The avatar of a person (avatar.js): its look is made the first time somebody wears it */
+export const person = id => { const k = isYou(id) ? id : FIRST; LOOK[k] ||= lookOf(k); return k; };
 /** A real AI that joins a room gets the body that belongs to it. */
 export const bodyFor = name => [[/gemini|google/i, 'gemini'], [/gpt|openai|codex/i, 'chatgpt'], [/muse|meta|llama/i, 'muse'], [/kimi|moonshot/i, 'kimi'], [/deep\s*seek/i, 'deepseek'], [/grok|xai/i, 'grok'], [/glm|z\.?ai|zhipu/i, 'glm'], [/qwen|alibaba/i, 'qwen']].find(([r]) => r.test(name))?.[1] || 'claude';
 
@@ -61,6 +64,7 @@ export function dress(id, T) {
   const look = T.look || LOOK[id], { body, head, anim } = T;
   const put = (g, m, x, y, z, par, rx = 0, ry = 0, rz = 0) => { const o = T.add(g, m, par, x, y, z); o.rotation.set(rx, ry, rz); return o; };
   const gold = mt('#ffc62e', .22, { metalness: .65 }), silver = mt('#dfe4ee', .18, { metalness: .9 }), white = mt('#f6f2ea', .5);
+  if (look.person) { dressPerson(look, { put, body, head, all: T.all, geo: T.geo, SIZE: T.SIZE, HOME: T.HOME, FLOOR: T.FLOOR, mt, gold }); return; }
 
   // ---------- head: the logo, extruded
   const skin = mat({ color: look.head, roughness: .28, clearcoat: .8, clearcoatRoughness: .14, side: THREE.DoubleSide }); let g, face;

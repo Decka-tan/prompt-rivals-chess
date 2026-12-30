@@ -59,7 +59,7 @@ export function createMascot(world, model, id, flip = false) {
   }
 
   // head, outfit and seat
-  const anim = []; if (look.small) neck.scale.setScalar(look.small); dress(id.split(':')[0], { look, add, all, body, head, SIZE, HOME, FLOOR, anim });
+  const anim = []; if (look.small) neck.scale.setScalar(look.small); dress(id.split(':')[0], { look, add, all, body, head, SIZE, HOME, FLOOR, anim, geo: model.figures });
   const twin = /^gemini(:[456])?$/.test(id) ? createMascot(world, model, id.replace('gemini', 'gemini2'), flip) : null; // Gemini always comes as twins
   if (id.startsWith('gemini2')) all.position.copy(near(V(4.6, 0, -1.6)));
 
@@ -195,5 +195,7 @@ export function createMascot(world, model, id, flip = false) {
     for (const f of anim) f(t); twin?.update(t + 1.7, dt, focus);
   }
   const held = (A = hand.arm) => { root.updateMatrixWorld(true); const m = A.bones[2]; return V(pinch.x * -A.x, pinch.y, pinch.z).applyMatrix4(m.matrixWorld); }; // for the test: where the pinch point really is
-  return { id, set, won, all, palm: arms.r.bones[2], stand: on => { tall = on; if (on && !waist) belt(); if (waist) waist.visible = on; }, get hasTrophy() { return !!trophy; }, update, plan, reach, free, hand, held, root, show: on => { all.visible = on; twin?.show(on); }, name: look.name, twin, get mood() { return mood; } };
+  const remove = () => { all.removeFromParent(); const shared = new Set([...Object.values(model.figures.GEO), ...Object.values(model.figures.EYES).map(e => e[1]), model.figures.mane]); all.traverse(o => { if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose(); if (o.material) for (const x of [o.material].flat()) x.dispose(); }); }; // for good: an avatar nobody wears any more
+  const busts = () => { for (const a of [arms.r, arms.l]) a.grp.visible = false; }; // only the head and the body, for a small picture
+  return { id, set, won, all, remove, busts, palm: arms.r.bones[2], stand: on => { tall = on; if (on && !waist) belt(); if (waist) waist.visible = on; }, get hasTrophy() { return !!trophy; }, update, plan, reach, free, hand, held, root, show: on => { all.visible = on; twin?.show(on); }, name: look.name, twin, get mood() { return mood; } };
 }

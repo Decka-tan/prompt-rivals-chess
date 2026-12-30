@@ -5,7 +5,9 @@ import { loadModel } from './model.js';
 import { createPieces, createMarks, HEIGHT } from './pieces.js';
 import { createMascot } from './mascot.js';
 import { habitsOf } from './stances.js';
-import { LOOK, bodyFor } from './cast.js';
+import { LOOK, bodyFor, person } from './cast.js';
+import { COLOURS, HEADS, EXTRAS, build, createPortraits, isYou, parts } from './avatar.js';
+import { createSettings } from './settings.js';
 import { warmUp, engineMove, guideMove, openRoom, standings } from './brain.js';
 import { createArena } from './arena.js';
 import { ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, TOP, tierOf, splitName, INTRO, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
@@ -13,12 +15,13 @@ import { addGame, oldRecords, long, pace } from './record.js';
 import { createPodium } from './podium.js';
 import { createCaptures } from './captures.js';
 import { createLife } from './life.js';
-import { play, unlock, setSound, setMusic, musicNow } from './sound.js';
+import { play, unlock, setSound, setMusic, setVolume, musicNow } from './sound.js';
 import { t, d, isEn, setLang, page } from './lang.js';
 
 const $ = id => document.getElementById(id), canvas = $('board'), SAVE = 'prompt-rivals-game-4', ROOM = 'prompt-rivals-rooms', STORY = 'prompt-rivals-story-2', RECORDS = 'prompt-rivals-records', PANEL = 'prompt-rivals-panel';
-const AVATAR = import.meta.glob('../assets/avatars/*.webp', { eager: true, query: '?url', import: 'default' }), avatar = id => { const i = new Image(); i.src = AVATAR[`../assets/avatars/${houseOf(id)}.webp`]; i.className = id === houseOf(id) ? '' : LOOK[id].max ? 'max' : LOOK[id].small ? 'crew' : ''; i.alt = ''; i.width = i.height = 104; i.decoding = 'async'; return i; };
-const TINT = { chatgpt: '#c8247f', claude: '#d9663c', gemini: '#4d49e6', muse: '#0f8f6b', grok: '#6f7b94', kimi: '#1d6bd0', deepseek: '#2b4bc4', glm: '#5b96dc', qwen: '#bf761c' }, tint = id => TINT[houseOf(id)]; // the colour of each AI on the menus
+const AVATAR = import.meta.glob('../assets/avatars/*.webp', { eager: true, query: '?url', import: 'default' }), avatar = id => { const i = new Image(); if (isYou(id)) person(id); if (LOOK[id].person) portrait(id).then(u => { i.src = u; }); else i.src = AVATAR[`../assets/avatars/${houseOf(id)}.webp`]; i.className = id === houseOf(id) || LOOK[id].person ? '' : LOOK[id].max ? 'max' : LOOK[id].small ? 'crew' : ''; i.alt = ''; i.width = i.height = 104; i.decoding = 'async'; return i; };
+const TINT = { chatgpt: '#c8247f', claude: '#d9663c', gemini: '#4d49e6', muse: '#0f8f6b', grok: '#6f7b94', kimi: '#1d6bd0', deepseek: '#2b4bc4', glm: '#5b96dc', qwen: '#bf761c' }, tint = id => LOOK[id]?.person ? CARD[parts(id)[2]] : TINT[houseOf(id)]; // the colour of each AI on the menus
+const CARD = ['#8d7550', '#5b5268', '#a87708', '#9c2620', '#b43f77', '#4c2fb0', '#1d4fb8', '#127350']; // behind an avatar: darker than its outfit
 const BRAG = { chatgpt: 'Skakmatnya udah gw temuin. Silakan jalan.', claude: 'Ceritanya pendek. Di akhir lu kalah.', gemini: 'Lu main satu papan, gw seribu.', muse: 'Keajaiban dunia kedelapan: lu menang.', grok: 'Skakmatnya udah meluncur.', kimi: 'Gw hafal sejuta game. Punya lu juga.', deepseek: 'Gw mikir dalem. Banget.', glm: 'Gw udah bangun. Sayangnya buat lu.', qwen: 'Jeruknya mateng. Giliran lu diperes.' }; // the frontier models
 const SHY = { chatgpt: 'Boleh nanya balik? Kudanya jalan gimana ya?', claude: 'Gw kalahnya sopan kok.', gemini: 'Kita berdua, jadi otaknya dibagi dua.', muse: 'Jangan galak-galak ya sama aku.', grok: 'Roketnya masih latihan nyala.', kimi: 'Gw masih ngafalin nama bidaknya.', deepseek: 'Gw mikirnya dangkal, tapi niat.', glm: 'Lima menit lagi ya. Hoaam.', qwen: 'Jeruknya masih asem. Gw juga.' }; // the small models
 const QUOTE = { chatgpt: 'Pertanyaan bagus. Jawabannya: lu kalah.', claude: 'Gw jelasin dulu ya kenapa lu bakal kalah.', gemini: 'Gw udah liat semua kemungkinan. Lu gak ada di situ.', muse: 'Sini, gw temenin kalah.', grok: 'Ini lebih gampang dari mendarat di Mars.', kimi: 'Gw inget semua blunder lu.', deepseek: 'Modal gw kecil. Lu juga.', glm: 'Ngantuk. Cepet ya.', qwen: 'Pelan-pelan, gw masih belajar.' };
@@ -27,10 +30,14 @@ const NAME = { p: 'Pion', n: 'Kuda', b: 'Gajah', r: 'Benteng', q: 'Menteri', k: 
 let world;
 try { world = await createWorld(canvas); } catch (e) { $('start').firstElementChild.textContent = t('Browser ini gak bisa 3D', 'This browser cannot do 3D'); throw e; }
 const model = await loadModel().catch(e => { $('start').firstElementChild.textContent = t('Gagal muat, coba refresh', 'Loading failed, try refresh'); throw e; });
-const set = createPieces(world, model), marks = createMarks(world);
+const set = createPieces(world, model), marks = createMarks(world); model.figures = { GEO: set.GEO, EYES: set.EYES, mane: model.geo('mane') };
+const portrait = createPortraits(world, (w, id) => createMascot(w, model, person(id)));
 const stored = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const keep = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch { /* private mode */ } };
 
+// ---------- the player: name and avatar, and the settings
+const WHO = 'prompt-rivals-name', PREFS = 'prompt-rivals-settings', you = (o => ({ name: typeof o?.name === 'string' ? o.name.slice(0, 18) : '', face: person(isYou(o?.face) ? o.face : build([HEADS, COLOURS, COLOURS, EXTRAS].map(l => Math.random() * l.length | 0))) }))(stored(WHO)); keep(WHO, you);
+const prefs = (o => { const n = v => Number.isInteger(v) && v >= 0 && v <= 100 ? v : 100; return { music: n(o?.music), effects: n(o?.effects), tips: o?.tips !== false, gfx: ['auto', 'low', 'high'].includes(o?.gfx) ? o.gfx : 'auto' }; })(stored(PREFS)); setVolume(prefs.music / 100, prefs.effects / 100);
 // ---------- who plays. A game: mode story | free | agents, foe, tier (0 easy, 1 normal, 2 hard), elo, quest (0..2, 'boss' or null), dress = which colour set, banked = bounty already paid for pieces, paid = the win was paid
 const records = oldRecords(stored(RECORDS), id => Object.hasOwn(LOOK, id)), beat = id => records[id]?.w > 0;
 const chess = new Chess(), career = progress(stored(STORY) || turnedStory(stored('prompt-rivals-story')));
@@ -197,7 +204,7 @@ function askCoach(q) {
   guideMove(chess, like).then(lan => { const move = chess.fen() === fen && id === turnId && !ended && chess.moves({ verbose: true }).find(m => m.lan === lan); if (!move) return; coach = { fen, tip: { name: q.name, move, why: reason(q, move, like[lan]), pay: 500, quest: true } }; tipKey = ''; paint(); }).catch(console.warn);
 }
 function tips() {
-  const box = $('tips'), on = started && !ended && !busy && !duel() && !online() && chess.turn() === 'w', key = on ? game.mode + game.quest + sides.b.name + chess.fen() : ''; if (key === tipKey) return; tipKey = key;
+  const box = $('tips'), on = prefs.tips && started && !ended && !busy && !duel() && !online() && chess.turn() === 'w', key = on ? game.mode + game.quest + sides.b.name + chess.fen() : ''; if (key === tipKey) return; tipKey = key;
   const q = quest(), c = q && on && check(q, history()), led = c && q.kind !== 'line' && !c.done && !c.off && !career.done[game.foe].includes(game.quest); if (led && coach.fen !== chess.fen()) askCoach(q);
   const mine = game.mode === 'story' ? QUESTS[game.foe].filter((x, i) => i === game.quest && !career.done[game.foe].includes(i) && !led) : [], own = led && coach.tip, l = on && !chess.inCheck() ? chances(history(), chess.moves({ verbose: true }), mine, q).filter(t => t.move.lan !== own?.move?.lan) : [];
   for (const t of l) t.quest = t.name === q?.name; if (own) l.unshift(own); if (l.length > 4) l.length = 4; tipList = l; if (led && !own) l.length = 0; const same = l.find(t => t.name === tip?.name && (!l[0].quest || tip.chosen || t === l[0]));
@@ -280,7 +287,7 @@ function finish() {
   say(mate ? (duel() ? t(`${sides[top].name} menang`, `${sides[top].name} wins`) : won ? t('Lu menang', 'You win') : t(`${opp().name} menang`, `${opp().name} wins`)) : t('Seri', 'Draw'));
   if (mate) { const k = c => pieceAt(chess.findPiece({ type: 'k', color: c })[0]); life.finale(top, { w: k('w'), b: k('b') }); } else life.event('draw', 'w');
   const id = turnId; showEnd = () => {
-    showEnd = null; if (id !== turnId) return; const e = $('end'); e.querySelector('h2').textContent = h; e.querySelector('h2').className = h.length > 7 ? 'long' : ''; e.querySelector('p').textContent = p; $('rematch').textContent = go; $('rematch').onclick = act; const ate = chess.history({ verbose: true }).filter(m => m.captured && (duel() || m.color === mine)).length, sum = [[moves, t('langkah', 'moves')], [ate, t('dimakan', 'taken')], ...(spent ? [[long(spent.all), t('lama', 'time')], [`${dot(pace(spent.me, moves))}${t(' dtk', ' s')}`, t('per jalan', 'a move')]] : []), ...(game.mode === 'story' ? [[rp(career.bounty), 'bounty']] : [])];
+    showEnd = null; if (id !== turnId) return; const e = $('end'); e.querySelector('h2').textContent = h; e.querySelector('h2').className = h.length > 7 ? 'long' : ''; e.querySelector('p').textContent = p; $('rematch').textContent = net ? arena.nextLabel() : go; $('rematch').onclick = act; const ate = chess.history({ verbose: true }).filter(m => m.captured && (duel() || m.color === mine)).length, sum = [[moves, t('langkah', 'moves')], [ate, t('dimakan', 'taken')], ...(spent ? [[long(spent.all), t('lama', 'time')], [`${dot(pace(spent.me, moves))}${t(' dtk', ' s')}`, t('per jalan', 'a move')]] : []), ...(game.mode === 'story' ? [[rp(career.bounty), 'bounty']] : [])];
     const news = fell.map(f => ({ first: t('Pertama kali ngalahin dia', 'First win against this one'), moves: t('Rekor baru, langkah paling dikit', 'New record, fewest moves'), secs: t('Rekor baru, paling cepet', 'New record, fastest win') })[f]); $('newRecord').textContent = news.join('. ') || (won && game.undone && !net && !duel() ? t('Pakai Balikin, jadi gak masuk rekor', 'Undo was used, so no record') : ''); $('newRecord').className = news.length ? 'hot' : '';
     e.className = won ? 'won' : duel() || !mate ? '' : 'lost'; e.querySelector('dl').replaceChildren(...sum.map(([n, w]) => { const d = el('div'); d.append(el('dd', n), el('dt', w)); return d; })); $('change').hidden = net; $('change').textContent = game.mode === 'story' ? t('Daftar bos', 'Bosses') : t('Ganti lawan', 'Opponents');
     for (const k of ['shout', 'gain']) $(k).className = ''; talk(''); e.style.setProperty('--c', tint(opp().foe)); e.querySelector('i').replaceChildren(avatar(duel() && top === 'b' ? sides.w.foe : opp().foe)); e.hidden = false; e.classList.add('in'); $('bar').hidden = true; document.body.dataset.end = ''; measure(); $('rematch').focus({ preventScroll: true }); if (net) wait(4).then(() => { if (id === turnId && ended && document.body.dataset.screen === 'play') arena.open(); });
@@ -400,15 +407,16 @@ $('look').onclick = () => { cardAway(); life.endFinale(); if (!toured) world.hom
 
 // ---------- screens: title, pick (who and how strong), play. Wide screens get their own layout: menu on the left, game panel on the right
 const wide = matchMedia('(min-width:900px) and (min-height:560px) and (min-aspect-ratio:11/10)');
-function screen(name) { if (name !== 'play' || document.body.dataset.screen !== 'play') tour(false); setMusic(name === 'play' ? game?.quest === 'boss' ? .3 : .2 : .5, .8); document.body.dataset.screen = name; if (name !== 'arena') endCeremony(); $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('arena').hidden = name !== 'arena'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
+function screen(name) { if (name !== 'play' || document.body.dataset.screen !== 'play') tour(false); setMusic(name === 'play' ? game?.quest === 'boss' ? .3 : .2 : .5, .8); document.body.dataset.screen = name; if (name !== 'arena') endCeremony(); $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('arena').hidden = name !== 'arena'; $('set').hidden = name !== 'set'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
 function fitName() { // a long name gets smaller letters, never a cut
   const h = $('head'); h.style.fontSize = ''; const room = h.clientWidth - 6, r = document.createRange(); r.selectNodeContents(h); const w = r.getBoundingClientRect().width; if (w > room && room > 0) h.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(h).fontSize) * room / w)}px`;
 }
 function measure() { // the free area for the board on this screen
   if (document.body.dataset.screen === 'pick') fitName(); const name = document.body.dataset.screen, s = world.safe, low = innerHeight < 520, W = innerWidth, H = innerHeight; s.left = s.right = 0; world.sways = name === 'title';
   if (wide.matches) { s.top = name === 'play' ? 84 : 40; s.bottom = 36; if (name === 'play') s.left = s.right = Math.max(150, W * .13); // the board stays in the middle of the screen, the cards lie over the edge of the table
-     else if (name === 'title') s.left = Math.min(620, W * .42); else if (name === 'arena') { s.left = W * .6; } else { s.left = $('side').getBoundingClientRect().right; s.top = 24; s.bottom = $('foes').hidden ? 36 : $('foes').offsetHeight + 40; if (!$('record').hidden && panelOpen()) s.right = $('record').lastElementChild.offsetWidth; } }
+     else if (name === 'title') s.left = Math.min(620, W * .42); else if (name === 'arena') { s.left = W * .6; } else if (name === 'set') { s.left = $('set').getBoundingClientRect().right; s.top = 90; } else { s.left = $('side').getBoundingClientRect().right; s.top = 24; s.bottom = $('foes').hidden ? 36 : $('foes').offsetHeight + 40; if (!$('record').hidden && panelOpen()) s.right = $('record').lastElementChild.offsetWidth; } }
   else { s.top = low ? 8 : name === 'title' ? $('title').firstElementChild.getBoundingClientRect().bottom + 6 : 66; const card = name === 'pick' ? $('intro').offsetHeight - 26 : name === 'title' ? H - ($('title').querySelector('button:not([hidden])').getBoundingClientRect().top) + 14 : 0; if (low && name !== 'play') s.left = W * .5; s.bottom = low ? name === 'play' ? 64 : 14 : name === 'play' ? Math.max(112, $('bar').offsetHeight + 14) : Math.max(112, Math.min(card, H * .68)); }
+  if (!wide.matches && name === 'set') { s.top = low ? 14 : 70; s.bottom = low ? 14 : H - $('set').getBoundingClientRect().top + 8; }
   if (!wide.matches && !low && !$('end').hidden) { s.top = $('end').firstElementChild.getBoundingClientRect().height + 34; s.bottom = $('rematch').offsetHeight + 132; }
   document.body.style.setProperty('--low', `${wide.matches ? 26 : s.bottom + 4}px`); world.layout(); life.place();
 }
@@ -575,7 +583,7 @@ function ceremony(list, { still, format } = {}) {
   if (!list) { podium.end(); $('podium').hidden = true; document.body.classList.remove('film'); return; } stopTurning(); honours = { list, format }; if (mascot !== cast[list[0].id + 'b'] || dressed !== list[0].id) sit(list[0].id); still ||= calm; document.body.classList.toggle('film', !still); podium.start(list.map(p => ({ ...p, color: tint(p.id) })), still); if (still) { $('podium').hidden = true; play('win'); }
 }
 $('podiumSkip').onclick = () => podium.skip(); addEventListener('keydown', e => { if (!podium.running || !['Escape', ' ', 'Enter'].includes(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); podium.skip(); }, true);
-const arena = createArena({ podium: ceremony, el, avatar, tint, t, isEn, LOOK, RANK, modelOf, eloOf, tierOf, bodyFor, splitName, timeOf, nameTime: c => c.move ? `${c.move}${t(' dtk', ' s')}` : c.base ? plus(c) : '∞', stored, keep, play, calm, title, enter: enterOnline, says: serverSays, screen: () => { reset(); world.setDuel(false); world.setNear(true); seats[mine]?.show(false); $('bout').hidden = true; started = false; screen('arena'); }, resync: () => { if (!online() || ended) return; const r = room; reset(); room = r; replay(); sync(); started = true; next(null); }, here: () => document.body.dataset.screen, champion: f => { if (mascot !== cast[f + 'b']) swap(f); wait(1.2).then(() => mascot.set('cheer')); } });
+const arena = createArena({ you, person, rename: s => { you.name = s; keep(WHO, you); }, settings: tab => openSettings(tab), label: () => { if (online() && !$('end').hidden) $('rematch').textContent = arena.nextLabel(); }, podium: ceremony, el, avatar, tint, t, isEn, LOOK, RANK, modelOf, eloOf, tierOf, bodyFor, splitName, timeOf, nameTime: c => c.move ? `${c.move}${t(' dtk', ' s')}` : c.base ? plus(c) : '∞', stored, keep, play, calm, title, enter: enterOnline, says: serverSays, screen: () => { reset(); world.setDuel(false); world.setNear(true); seats[mine]?.show(false); $('bout').hidden = true; started = false; screen('arena'); }, resync: () => { if (!online() || ended) return; const r = room; reset(); room = r; replay(); sync(); started = true; next(null); }, here: () => document.body.dataset.screen, champion: f => { if (mascot !== cast[f + 'b']) swap(f); wait(1.2).then(() => mascot.set('cheer')); } });
 function replay() { chess.reset(); for (const m of room.state.moves) chess.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }); } // the server has the moves
 
 // ---------- start
@@ -590,7 +598,18 @@ const back = async id => { try { return id?.code && id.key ? await openRoom(id) 
 [room, lobby] = await Promise.all([back(oldRooms?.room), back(oldRooms?.lobby)]);
 if (room?.state.ready) { const b = room.state.seats.b; game = { mode: 'agents', foe: b.foe || game.foe, tier: 1, elo: b.elo || 0, quest: null, dress: [0, 1, 2].includes(oldRooms.dress) ? oldRooms.dress : game.dress, banked: 0, time: 'off' }; replay(); } else room = null;
 keepRooms(); page(); hearing(); nameTimes(); title(); arena.start(); if (arena.code && document.body.dataset.screen === 'title') title();
-for (const b of $('lang').children) b.onclick = () => { setLang(b.value); press('lang', b.value); nameTimes(); hearing(); sides = sidesOf(); tipKey = ''; noted = null; if (document.body.dataset.screen === 'title') title(); else if (document.body.dataset.screen === 'arena') arena.draw(true); else { drawMenu(); if (sel.mode === 'agents') { if (lobby) drawLobby(); drawTable(); } } play('pick'); };
+// ---------- settings: the player sits at the table himself while he changes his avatar
+let before = null; // where he came from: { screen, face }
+const settings = createSettings({ el, t, play, picture: id => { const i = new Image(); person(id); portrait(id, true).then(u => { i.src = u; }); i.alt = ''; return i; }, backText: () => before?.screen === 'arena' ? t('Balik', 'Back') : 'Menu', back: () => leaveSettings(), get: () => ({ ...you, ...prefs, lang: isEn() ? 'en' : 'id' }), set(c) {
+  if ('name' in c) you.name = c.name; if (c.face) { const old = you.face; you.face = person(c.face); wear(old); } if ('name' in c || c.face) keep(WHO, you); if (c.lang) { $('lang').querySelector(`[value=${c.lang}]`).click(); return; }
+  for (const k in prefs) if (k in c) prefs[k] = c[k]; keep(PREFS, prefs); if ('music' in c || 'effects' in c) { setVolume(prefs.music / 100, prefs.effects / 100); if ((c.music || c.effects) && hear !== 'all') { hear = 'all'; keep(SOUND, hear); hearing(); } if (c.effects && c.effects % 20 === 0) play('move'); } if (c.gfx) { world.graphics(c.gfx); measure(); } if ('tips' in c) tipKey = '';
+} });
+function wear(old) { sit(you.face, null, 0); mascot.set(['cheer', 'show', 'clap'][Math.random() * 3 | 0]); for (const k of [old + 'b', old + 'w']) if (old !== you.face && cast[k] && !Object.values(seats).includes(cast[k])) { cast[k].remove(); delete cast[k]; } }
+function openSettings(tab) { unlock(); play('pick'); const screenNow = document.body.dataset.screen; if (screenNow === 'set') return; before = { screen: screenNow, face: dressed }; arena.away(); reset(); trying++; started = false; if (screenNow !== 'arena') { leaveOnline(); sides = sidesOf(); } sync(new Chess()); world.setDuel(false); world.setNear(true); settings.open(tab); screen('set'); sit(you.face, null, 0); mascot.set('cheer'); measure(); }
+function leaveSettings() { play('pick'); const { screen: s, face } = before || {}; if (face && !LOOK[face].person) sit(face); else sit(modelOf('chatgpt', 1)); if (s === 'arena') arena.open(); else title(); }
+$('gear').onclick = () => openSettings(); if (prefs.gfx !== 'auto') world.graphics(prefs.gfx);
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.dataset.screen === 'set') leaveSettings(); });
+for (const b of $('lang').children) b.onclick = () => { setLang(b.value); press('lang', b.value); nameTimes(); hearing(); sides = sidesOf(); tipKey = ''; noted = null; if (document.body.dataset.screen === 'title') title(); else if (document.body.dataset.screen === 'arena') arena.draw(true); else if (document.body.dataset.screen === 'set') settings.draw(); else { drawMenu(); if (sel.mode === 'agents') { if (lobby) drawLobby(); drawTable(); } } play('pick'); };
 press('lang', isEn() ? 'en' : 'id');
 addEventListener('resize', measure);
 
@@ -614,7 +633,7 @@ if (import.meta.env.DEV) window.__test = { musicNow,
   stage(past) { reset(); chess.reset(); for (const m of past.split(' ').filter(Boolean)) chess.move(m); sync(); paint(); }, commit,
   planOf(m) { const v = chess.moves({ verbose: true }).find(v => v.san === m), y = HEIGHT[v.piece] - .24; return mascot.plan(squarePos(v.from).setY(y), squarePos(v.to).setY(y)); },
   boardOk: () => { const w = chess.board().flat().filter(Boolean).map(p => p.color + p.type + p.square).sort().join(), h = set.pieces.map(p => p.color + p.type + p.sq).sort().join(); return w === h && set.pieces.every(p => p.root.position.distanceTo(squarePos(p.sq)) < .02); },
-  pick, chess, world, set, seats, career, arena, get mine() { return mine; }, get game() { return game; }, get lobby() { return lobby; }, get mascot() { return mascot; }, get room() { return room; }, podium, ceremony, squarePos, pieceAt,
+  pick, chess, world, set, seats, career, arena, you, prefs, openSettings, avatar, get mine() { return mine; }, get game() { return game; }, get lobby() { return lobby; }, get mascot() { return mascot; }, get room() { return room; }, podium, ceremony, squarePos, pieceAt,
   async step(sec, draw = true) { manual = true; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { tick(1 / 60, draw && i === n - 1); for (let k = 0; k < 6; k++) await null; } },
   state: () => ({ started, busy, ended, picked, dpr: world.dpr, status: $('status').textContent, info: world.picture.draw.info, quality: world.picture.quality, game: { ...game }, sides, thinking }),
 };

@@ -1,7 +1,10 @@
 // Small wooden sounds made in code, and the song of the channel: "Managing Mischief", Bryan Teoh, FreePD, CC0 (no credit needed).
 import SONG from '../assets/managing-mischief.m4a';
-let ac, on = true, noise, song, vol, music = true, level = .5;
-const loud = (t = .6) => vol?.gain.setTargetAtTime(on && music ? level : 0, ac.currentTime, t);
+let ac, on = true, noise, song, vol, music = true, level = .5, tune = 1, force = 1, out;
+const bus = () => { if (!out) { out = ac.createGain(); out.gain.value = force; out.connect(ac.destination); } return out; }; // every effect goes through here
+/** How loud, 0 to 1 each */
+export const setVolume = (m, e) => { tune = m; force = e; if (out) out.gain.value = e; loud(.05); };
+const loud = (t = .6) => vol?.gain.setTargetAtTime(on && music ? level * tune : 0, ac.currentTime, t);
 // one song, streamed; it goes down under a game and stops while nobody looks or listens
 function sing() { if (!song || !ac) return; if (on && music && !document.hidden) { song.play().catch(() => {}); loud(); } else { loud(.05); song.pause(); } }
 document.addEventListener('visibilitychange', sing);
@@ -18,18 +21,18 @@ function knock(at, f, vol, len = .09) {
   const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(), n = ac.createBufferSource(), b = ac.createBiquadFilter(), h = ac.createGain();
   o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f, t + .03); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len);
   n.buffer = noise; b.type = 'bandpass'; b.frequency.value = f * 6; b.Q.value = 1.2; h.gain.setValueAtTime(vol * .7, t); h.gain.exponentialRampToValueAtTime(.0008, t + len * .4);
-  o.connect(g).connect(ac.destination); n.connect(b).connect(h).connect(ac.destination); o.start(t); o.stop(t + len); n.start(t); n.stop(t + len);
+  o.connect(g).connect(bus()); n.connect(b).connect(h).connect(bus()); o.start(t); o.stop(t + len); n.start(t); n.stop(t + len);
 }
-function tone(at, f, vol, len) { const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len); }
+function tone(at, f, vol, len) { const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(bus()); o.start(t); o.stop(t + len); }
 // a sweep: start and end frequency, wave shape, optional wobble
 function sweep(at, a, b, vol, len, type = 'sine', wob = 0, deep = 0) {
   const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, b), t + len);
   if (wob) { const l = ac.createOscillator(), d = ac.createGain(); l.frequency.value = wob; d.gain.value = deep; l.connect(d).connect(o.frequency); l.start(t); l.stop(t + len); }
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.02, len / 4)); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.02, len / 4)); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(bus()); o.start(t); o.stop(t + len);
 }
 function air(at, a, b, vol, len, q = 1, type = 'bandpass') { // filtered noise
   const t = ac.currentTime + at, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = noise; n.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(a, t); f.frequency.exponentialRampToValueAtTime(b, t + len);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + len * .25); g.gain.exponentialRampToValueAtTime(.0008, t + len); n.connect(f).connect(g).connect(ac.destination); n.start(t); n.stop(t + len);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + len * .25); g.gain.exponentialRampToValueAtTime(.0008, t + len); n.connect(f).connect(g).connect(bus()); n.start(t); n.stop(t + len);
 }
 const S = {
   pick: () => knock(0, 520, .12, .05), move: () => knock(0, 210, .4), hit: () => { knock(0, 120, .7, .16); knock(.05, 300, .3); },

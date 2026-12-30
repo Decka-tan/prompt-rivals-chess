@@ -128,9 +128,12 @@ export async function createWorld(canvas) {
     // slide the picture so the content sits in the middle of the free area
     return { yaw, pitch, look, d: hi, ox: ((b[0] + b[1]) / 2 - (safe.left - safe.right) / W) * W / 2, oy: ((safe.bottom - safe.top) / H - (b[2] + b[3]) / 2) * H / 2 };
   }
+  let gfx = 'auto', again = false; const usual = picture.quality;
+  /** auto = goes down by itself on a slow device, low = no extras, high = everything, always */
+  function graphics(m) { gfx = m; picture.quality = m === 'low' ? 0 : m === 'high' ? 2 : usual; again = true; layout(); }
   function layout() {
-    const resized = W !== innerWidth || H !== innerHeight; W = innerWidth; H = innerHeight;
-    if (resized) { dpr = Math.min(devicePixelRatio || 1, phone ? 1.75 : 1.5); R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); cam.aspect = W / H; cam.updateProjectionMatrix(); now = null; }
+    const resized = W !== innerWidth || H !== innerHeight || again; again = false; W = innerWidth; H = innerHeight;
+    if (resized) { dpr = Math.min(devicePixelRatio || 1, gfx === 'low' ? 1 : gfx === 'high' ? 2 : phone ? 1.75 : 1.5); R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); cam.aspect = W / H; cam.updateProjectionMatrix(); now = null; }
     const tall = clamp((H / (W - safe.left - safe.right) - .8) / .9);
     views.seat = fit(lerp(.66, .92, tall), V(0, .5, -1), [...box, ...face]);
     views.side = fit(lerp(.5, .78, tall), V(0, .6, 0), [...box, ...pair], lerp(1.2, .62, tall));
@@ -165,10 +168,10 @@ export async function createWorld(canvas) {
   // slow device: lower the resolution step by step instead of dropping frames
   // shadows are redrawn every frame only while a piece moves; breathing does not need it
   let slow = 0, quiet = 0;
-  function pace(dt) { slow = dt > .03 && dt < .3 ? slow + 1 : Math.max(0, slow - 1); if (slow > 14 && picture.quality > (dpr > 1.1 ? 1 : 0)) { picture.quality--; slow = 0; } else if (slow > 14 && dpr > .9) { dpr = Math.max(.9, dpr * .8); R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); slow = 0; } }
+  function pace(dt) { if (gfx !== 'auto') return; slow = dt > .03 && dt < .3 ? slow + 1 : Math.max(0, slow - 1); if (slow > 14 && picture.quality > (dpr > 1.1 ? 1 : 0)) { picture.quality--; slow = 0; } else if (slow > 14 && dpr > .9) { dpr = Math.max(.9, dpr * .8); R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); slow = 0; } }
   const toScreen = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H }; };
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(V(0, 1, 0), 0);
   const toBoard = (x, y) => { ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), cam); return ray.ray.intersectPlane(plane, V(0, 0, 0)); };
-  const api = { sways: true, lights: { key, sun, rim, sky: sky.dim, lamps: k => { for (const s of lamps) s.material.opacity = s.userData.o * k; } }, film: f => { film = f; now = null; cam.layers.set(f ? 1 : 0); }, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, draw: (moving = true) => { if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
+  const api = { sways: true, graphics, lights: { key, sun, rim, sky: sky.dim, lamps: k => { for (const s of lamps) s.material.opacity = s.userData.o * k; } }, film: f => { film = f; now = null; cam.layers.set(f ? 1 : 0); }, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, draw: (moving = true) => { if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
   return api;
 }
