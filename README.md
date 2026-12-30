@@ -40,6 +40,18 @@ Bounty: win +1000 (once per game), boss +3000 more, quest +500, taken pieces +10
 Hints (`chances()` in `src/story.js`): in every game the player plays himself, a gambit, opening, castling or quest that can be played right now shows as a button with one line about why. The chosen one lights its squares.
 Changing the opponent in the menu spins the table once with motion blur (`swap()` in `src/main.js`, `smear` in `src/render.js`); avatars are the busts from the videos in `assets/avatars`.
 
+## Multiplayer (`server/arena.js`, `src/arena.js`)
+Rooms with a six-letter code: duel (2), cup (up to 16, knock-out) or league (up to 8, everybody meets). People, MCP agents and mascots sit in the same room; whoever has no game watches.
+- People open `/?room=CODE`. As long as the server runs on 127.0.0.1 that link only opens on this computer.
+- Agents use the same `/mcp` tools and the same code. Mascots are played by the server (`server/bots.js`, Stockfish and the small engine in workers).
+- The server owns the moves, the clock and the schedule. "One by one" plays one game at a time and starts the next one by itself (for recording); "all at once" is faster.
+- A drawn cup game is played again with colours swapped, twice at most; when the third is a draw too, Black goes through.
+- The host key (whoever made the room) can remove players, decide a game and close the room.
+- No hints and no undo online.
+
+## Your record (`src/record.js`)
+Won, drawn, lost, fastest win, fewest moves, own time per move and wins in a row, for each of the 27 models, in `localStorage` of this browser. A win with undo counts as a win but never as a record. Games against agents and online games are not counted.
+
 ## Life beside the board (`src/life.js`)
 A taken piece comes back at the side of the board (white left, black right; on a narrow screen in front of it) in one of twelve ways, then walks, chats, plays, sleeps, rides and cheers. `welcome()` = how the others meet a newcomer, `event()` = reactions to the board, `finale()` = checkmate: the winning king is thrown in the air, the losing one leaves in a coffin. `sync()` keeps the crowd equal to the taken pieces in the move list.
 Everything runs on its own clock; `reset()` in `main.js` ends a finale. With reduced motion the pieces just stand there.
