@@ -64,8 +64,10 @@ export function createArena(on) {
       pills(TIMES.map(id => { const c = on.timeOf(id); return [id, on.nameTime(c), c.move ? t('per jalan', 'a move') : c.kind || t('Santai', 'No clock')]; }), form.time, x => { form.time = x; }, 'two grid'),
       pills([[true, t('Satu-satu', 'One by one'), t('Semua nonton', 'Everybody watches')], [false, t('Barengan', 'All at once'), t('Lebih cepet', 'Faster')]], form.show, x => { form.show = x; }, 'two'), btn(t('Bikin', 'Make it'), make, 'go'))];
   }
+  const LEVEL = ['Easy', 'Normal', 'Hard']; // every mascot in the lobby has its own three steps: another model of the same house
+  function levels(p) { const now = on.tierOf(p.elo), d = pills(LEVEL.map((n, i) => [i, n]), now, i => { if (i !== now) quiet(call('tune', { id: p.id, name: LOOK[on.modelOf(p.face, i)].name, elo: on.eloOf(p.face, i) })); }, 'level'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', `${t('Tingkat', 'Difficulty')} ${p.name}, ELO ${p.elo}`); return d; }
   function seatsList() {
-    const l = el('ul'); l.className = 'seats'; l.append(...v.players.map(p => { const li = el('li'); li.style.setProperty('--c', tint(faceOf(p))); li.append(pic(p), el('b', p.name), el('small', kindOf(p))); if (host()) { const x = btn('×', () => call('kick', { id: p.id }), 'x'); x.setAttribute('aria-label', `${t('Keluarin', 'Remove')} ${p.name}`); li.append(x); } return li; }));
+    const l = el('ul'); l.className = 'seats'; l.append(...v.players.map(p => { const li = el('li'); li.style.setProperty('--c', tint(faceOf(p))); li.append(pic(p), el('b', p.name), p.kind === 'bot' && host() ? levels(p) : el('small', kindOf(p))); if (host()) { const x = btn('×', () => call('kick', { id: p.id }), 'x'); x.setAttribute('aria-label', `${t('Keluarin', 'Remove')} ${p.name}`); li.append(x); } return li; }));
     for (let i = v.players.length; i < Math.min(v.max, Math.max(2, v.format === 'duel' ? 2 : v.players.length <= 4 ? 4 : v.players.length <= 8 ? 8 : 16)); i++) l.append(el('li', t('Kosong', 'Free'), 'free')); return l;
   }
   function lobby() {

@@ -26,12 +26,15 @@ export const has = code => arenas.has(clean(code, 12).toUpperCase());
 export const find = code => { const a = arenas.get(clean(code, 12).toUpperCase()); if (!a) throw new Refused(404, 'No such tournament'); a.seen = Date.now(); return a; };
 export const asHost = (code, key) => { const a = find(code); if (!same(key, a.key)) throw new Refused(403, 'Wrong key'); return a; };
 export function asPlayer(code, tok) { const a = find(code), p = a.players.find(p => p.token && same(tok, p.token)); if (!p) throw new Refused(403, 'Wrong seat'); return { a, p }; }
+const free = (a, base, self) => { let name = base; for (let n = 2; a.players.some(o => o !== self && o.name.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`; return name; };
 function sit(a, p) {
   if (a.state !== 'lobby') throw new Refused(409, 'It has already started'); if (a.players.length >= FORMATS[a.format]) throw new Refused(409, 'Every seat is taken');
-  const base = p.name; for (let n = 2; a.players.some(o => o.name.toLowerCase() === p.name.toLowerCase()); n++) p.name = `${base} ${n}`; p.id = a.nextId++; a.players.push(p); wake(a); return p;
+  p.name = free(a, p.name); p.id = a.nextId++; a.players.push(p); wake(a); return p;
 }
 export function join(code, { name, face } = {}) { const a = find(code), p = sit(a, { kind: 'person', name: clean(name, 18) || 'Player', face: typeof face === 'string' && Object.hasOwn(BOTS, face) ? face : 'claude', token: token() }); return { code: a.code, id: p.id, token: p.token }; }
 export function addBot(a, { foe, name, elo } = {}) { if (typeof foe !== 'string' || !Object.hasOwn(BOTS, foe) || !Number.isInteger(elo) || elo < 100 || elo > 2500) throw new Refused(422, 'Unknown mascot'); sit(a, { kind: 'bot', name: clean(name, 18) || BOTS[foe], face: foe, elo }); return view(a); }
+/** Another strength for a mascot that already sits there */
+export function tune(a, { id, name, elo } = {}) { if (a.state !== 'lobby') throw new Refused(409, 'It has already started'); const p = a.players.find(p => p.id === id && p.kind === 'bot'); if (!p || !Number.isInteger(elo) || elo < 100 || elo > 2500) throw new Refused(422, 'Unknown mascot'); p.elo = elo; p.name = free(a, clean(name, 18) || BOTS[p.face], p); wake(a); return view(a); }
 export function kick(a, id) { if (a.state !== 'lobby') throw new Refused(409, 'It has already started'); const i = a.players.findIndex(p => p.id === id); if (i < 0) throw new Refused(422, 'No such player'); a.players.splice(i, 1); wake(a); return view(a); }
 export function leave({ a, p }) { if (a.state === 'lobby') kick(a, p.id); else { p.gone = true; for (const m of a.matches) if (m.state === 'live') for (const c of ['w', 'b']) if (m[c] === p.id) finish(a, m, { why: 'gone', lost: c, top: other(c) }); next(a); wake(a); } return { ok: true }; }
 export const close = a => { drop(a); return { ok: true }; };

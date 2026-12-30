@@ -36,7 +36,7 @@ function mcp(req) {
 }
 
 // open, wait, join: anybody (with the code). HOST: the key from open. SEAT: the token from join.
-const HOST = { bot: arena.addBot, kick: (a, b) => arena.kick(a, b.id), start: arena.start, decide: arena.decide, again: arena.again, close: arena.close }, SEAT = { move: arena.move, resign: arena.resign, draw: arena.draw, leave: arena.leave };
+const HOST = { bot: arena.addBot, tune: arena.tune, kick: (a, b) => arena.kick(a, b.id), start: arena.start, decide: arena.decide, again: arena.again, close: arena.close }, SEAT = { move: arena.move, resign: arena.resign, draw: arena.draw, leave: arena.leave };
 function tournament(req, what, body, signal) {
   if (what === 'open') return arena.open(body);
   if (what === 'join') return guard(req, () => arena.join(body.code, body));

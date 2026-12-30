@@ -210,7 +210,7 @@ $('tips').onclick = e => { const b = e.target.closest('button'), t = b && tipLis
 async function commit(move) {
   const m = chess.move(move), id = turnId, n = chess.history().length - 1; // chess.js throws on an illegal move
   if (game.clock && !online()) { game.past[n] = [game.clock.w, game.clock.b]; game.past.length = n + 1; if (n >= 2 || timeOf(game.time).move) pressClock(game.clock, m.color); }
-  unpick(); letGo(); world.home(); busy = true; save(); paint(); await animate(m); if (id !== turnId) return null;
+  unpick(); busy = true; save(); paint(); await animate(m); if (id !== turnId) return null;
   busy = false; if (m.color === 'w') bank(); paint(); life.event(isOver() ? '' : m.captured ? 'took' : chess.inCheck() ? 'check' : '', m.color);
   if (isOver()) finish(); else if (chess.inCheck()) { shout(t('SKAK!', 'CHECK!'), true); play('check'); }
   return m;
@@ -285,7 +285,7 @@ function finish() {
     e.className = won ? 'won' : duel() || !mate ? '' : 'lost'; e.querySelector('dl').replaceChildren(...sum.map(([n, w]) => { const d = el('div'); d.append(el('dd', n), el('dt', w)); return d; })); $('change').hidden = net; $('change').textContent = game.mode === 'story' ? t('Daftar bos', 'Bosses') : t('Ganti lawan', 'Opponents');
     for (const k of ['shout', 'gain']) $(k).className = ''; talk(''); e.style.setProperty('--c', tint(opp().foe)); e.querySelector('i').replaceChildren(avatar(duel() && top === 'b' ? sides.w.foe : opp().foe)); e.hidden = false; e.classList.add('in'); $('bar').hidden = true; document.body.dataset.end = ''; measure(); $('rematch').focus({ preventScroll: true }); if (net) wait(4).then(() => { if (id === turnId && ended && document.body.dataset.screen === 'play') arena.open(); });
   };
-  toured = false; wait(mate && !calm ? 5.6 : 1.5).then(() => showEnd?.()); // a tap shows the card at once
+  wait(mate && !calm ? 5.6 : 1.5).then(() => showEnd?.()); // a tap shows the card at once
 }
 function askPromotion() { const d = $('promo'); d.returnValue = ''; d.showModal(); return new Promise(r => d.addEventListener('close', () => r(d.returnValue || null), { once: true })); }
 $('promo').addEventListener('click', e => { const b = e.target.closest('button'); if (b) $('promo').close(b.value); });
@@ -311,13 +311,14 @@ function hitTest(x, y) {
 }
 const xy = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 // free camera: drag anywhere that is not your piece, or with the right button; wheel or two fingers to zoom
-const fingers = new Map(); let spin = null, pinch = 0, toured = false; // toured: the player took the camera on the title screen
+const fingers = new Map(); let spin = null, pinch = 0, toured = false; // toured: the player took the camera. It stays where he put it until the button brings it back
+const tour = on => { toured = on; document.body.classList.toggle('toured', on); if (!on) world.home(); };
 const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
 const middle = () => { const [a, b] = [...fingers.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
 function letGo() { spin = null; pinch = 0; world.orbit.held = false; }
 canvas.addEventListener('pointerdown', e => {
   const [x, y] = xy(e); unlock(); fingers.set(e.pointerId, [x, y]); canvas.setPointerCapture(e.pointerId);
-  if (fingers.size === 2) { dropPiece(e, true); pinch = spread(); const [mx, my] = middle(); spin = { x: mx, y: my, live: true }; world.orbit.held = toured = true; return; }
+  if (fingers.size === 2) { dropPiece(e, true); pinch = spread(); const [mx, my] = middle(); spin = { x: mx, y: my, live: true }; world.orbit.held = true; tour(true); return; }
   if (fingers.size > 2) return;
   spin = { x, y, live: false, tap: !e.button }; if (e.button) return;
   cursor = null; if (!myTurn()) return;
@@ -329,7 +330,7 @@ canvas.addEventListener('pointermove', e => {
   const [x, y] = xy(e); if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [x, y]);
   if (spin && fingers.size) {
     const two = fingers.size === 2, [cx, cy] = two ? middle() : [x, y]; if (!spin.live && Math.hypot(cx - spin.x, cy - spin.y) < 7) return;
-    if (!spin.live) { spin.live = world.orbit.held = toured = true; spin.x = cx; spin.y = cy; }
+    if (!spin.live) { spin.live = world.orbit.held = true; tour(true); spin.x = cx; spin.y = cy; }
     world.turn(cx - spin.x, cy - spin.y); spin.x = cx; spin.y = cy; if (two && pinch) { const d = spread(); world.zoom(pinch / d); pinch = d; } return;
   }
   if (!drag) return; if (!drag.live && Math.hypot(x - drag.x, y - drag.y) < 9) return;
@@ -348,7 +349,7 @@ function lift(e, cancel) {
   if (!fingers.size) { if (!spin.live && spin.tap && !cancel && showEnd) showEnd(); else if (!spin.live && spin.tap && !cancel && !life.poke(...xy(e)) && myTurn()) unpick(); letGo(); }
 }
 canvas.addEventListener('pointerup', e => lift(e, false)); canvas.addEventListener('pointercancel', e => lift(e, true));
-canvas.addEventListener('wheel', e => { e.preventDefault(); toured = true; world.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160) * .0016)); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); tour(true); world.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160) * .0016)); }, { passive: false });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('keydown', e => {
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
@@ -360,7 +361,7 @@ canvas.addEventListener('blur', () => paint());
 
 // ---------- buttons
 function cardAway() { $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; $('bar').hidden = false; measure(); }
-function reset() { turnId++; acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
+function reset() { turnId++; acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); if (!toured) world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
 async function fresh() { // the same game again, with other colours
   if (online()) return; if (room) { const id = ++turnId; try { await room.restart(); } catch { say(t('Room-nya ketutup. Pencet Menu', 'The room is closed. Press Menu')); return; } if (id !== turnId) return; }
   newGame();
@@ -387,18 +388,19 @@ function stop(over) { // the game ends without a last move
 let yes = 0; $('resign').onclick = e => { const b = e.currentTarget.lastElementChild; if (!mayResign()) return; if (yes) { clearTimeout(yes); yes = 0; b.textContent = t('Nyerah', 'Resign'); if (busy && !thinking) return; if (online()) room.resign(); else stop({ why: 'resign', lost: 'w', top: 'b' }); return; } b.textContent = t('Yakin?', 'Sure?'); yes = setTimeout(() => { yes = 0; b.textContent = t('Nyerah', 'Resign'); }, 2500); };
 $('draw').onclick = () => { if (mayDraw()) room.draw(); };
 addEventListener('pagehide', () => { if (started && !ended && !room) save(); });
-$('view').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); world.setTop(on); };
+$('view').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); world.setTop(on); tour(false); };
+$('camback').onclick = () => { play('tick'); tour(false); canvas.focus({ preventScroll: true }); };
 // one button, three states: all, only the effects, nothing. The same one stands beside ID / EN on the menus.
 const HEAR = ['all', 'fx', 'off'], SOUND = 'prompt-rivals-sound'; let hear = 'all'; try { hear = HEAR.find(h => h === JSON.parse(localStorage.getItem(SOUND))) || 'all'; } catch { /* private mode */ }
 function hearing() { const text = { all: t('Suara', 'Sound'), fx: t('Efek', 'Effects'), off: t('Senyap', 'Muted') }[hear]; for (const k of ['sound', 'tune']) { $(k).dataset.hear = hear; $(k).setAttribute('aria-label', text); $(k).title = text; } $('sound').lastElementChild.textContent = text; setSound(hear !== 'off', hear === 'all'); }
 for (const k of ['sound', 'tune']) $(k).onclick = () => { hear = HEAR[(HEAR.indexOf(hear) + 1) % 3]; keep(SOUND, hear); hearing(); if (hear === 'fx') play('move'); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlock, { capture: true }); // browsers only allow sound after the first touch
 let sure = 0; $('again').onclick = e => { const b = e.currentTarget; if (ended || chess.history().length < 2 || sure) { clearTimeout(sure); sure = 0; b.lastElementChild.textContent = t('Ulang', 'Restart'); fresh(); return; } b.lastElementChild.textContent = t('Yakin?', 'Sure?'); sure = setTimeout(() => { sure = 0; b.lastElementChild.textContent = t('Ulang', 'Restart'); }, 2500); };
-$('look').onclick = () => { cardAway(); life.endFinale(); world.home(); }; $('change').onclick = () => menu(game.mode); $('home').onclick = () => online() ? arena.open() : title();
+$('look').onclick = () => { cardAway(); life.endFinale(); if (!toured) world.home(); }; $('change').onclick = () => menu(game.mode); $('home').onclick = () => online() ? arena.open() : title();
 
 // ---------- screens: title, pick (who and how strong), play. Wide screens get their own layout: menu on the left, game panel on the right
 const wide = matchMedia('(min-width:900px) and (min-height:560px) and (min-aspect-ratio:11/10)');
-function screen(name) { setMusic(name === 'play' ? game?.quest === 'boss' ? .3 : .2 : .5, .8); document.body.dataset.screen = name; if (name !== 'arena') endCeremony(); $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('arena').hidden = name !== 'arena'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
+function screen(name) { if (name !== 'play' || document.body.dataset.screen !== 'play') tour(false); setMusic(name === 'play' ? game?.quest === 'boss' ? .3 : .2 : .5, .8); document.body.dataset.screen = name; if (name !== 'arena') endCeremony(); $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('arena').hidden = name !== 'arena'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
 function fitName() { // a long name gets smaller letters, never a cut
   const h = $('head'); h.style.fontSize = ''; const room = h.clientWidth - 6, r = document.createRange(); r.selectNodeContents(h); const w = r.getBoundingClientRect().width; if (w > room && room > 0) h.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(h).fontSize) * room / w)}px`;
 }
@@ -408,7 +410,7 @@ function measure() { // the free area for the board on this screen
      else if (name === 'title') s.left = Math.min(620, W * .42); else if (name === 'arena') { s.left = W * .6; } else { s.left = $('side').getBoundingClientRect().right; s.top = 24; s.bottom = $('foes').hidden ? 36 : $('foes').offsetHeight + 40; if (!$('record').hidden && panelOpen()) s.right = $('record').lastElementChild.offsetWidth; } }
   else { s.top = low ? 8 : name === 'title' ? $('title').firstElementChild.getBoundingClientRect().bottom + 6 : 66; const card = name === 'pick' ? $('intro').offsetHeight - 26 : name === 'title' ? H - ($('title').querySelector('button:not([hidden])').getBoundingClientRect().top) + 14 : 0; if (low && name !== 'play') s.left = W * .5; s.bottom = low ? name === 'play' ? 64 : 14 : name === 'play' ? Math.max(112, $('bar').offsetHeight + 14) : Math.max(112, Math.min(card, H * .68)); }
   if (!wide.matches && !low && !$('end').hidden) { s.top = $('end').firstElementChild.getBoundingClientRect().height + 34; s.bottom = $('rematch').offsetHeight + 132; }
-  world.layout(); life.place();
+  document.body.style.setProperty('--low', `${wide.matches ? 26 : s.bottom + 4}px`); world.layout(); life.place();
 }
 const going = () => !isOver() && chess.history().length > 0;
 const MODE = { story: ['Story', 'Story'], free: ['Bebas', 'Free play'], agents: ['Agents', 'Agents'] };
@@ -418,7 +420,7 @@ let standing = 0; // seconds this mascot has been on the title. After five of th
 function parade(dt) { if (turning || document.body.dataset.screen !== 'title') { standing = 0; return; } standing += dt; if (standing > 5) { const l = RANK.filter(id => id !== dressed); swap(l[Math.random() * l.length | 0]); } }
 function endCeremony() { if (!honours) return; honours = null; ceremony(null); }
 function title() { // the first screen, and where "Menu" leads; the game underneath stays as it is
-  arena?.away(); reset(); leaveOnline(); started = false; trying++; sides = sidesOf(); if (dressed) sit(dressed); else sit(sides.b.foe, null, game.dress); world.setNear(false); sync(new Chess()); toured = false; standing = 0; buildAll();
+  arena?.away(); reset(); leaveOnline(); started = false; trying++; sides = sidesOf(); if (dressed) sit(dressed); else sit(sides.b.foe, null, game.dress); world.setNear(false); sync(new Chess()); standing = 0; buildAll();
   const on = going(), at = career.boss ? ORDER.indexOf(career.boss) + 1 : 0; $('resume').hidden = !on; $('resume').lastElementChild.textContent = `${t(...MODE[game.mode])}, ${duel() ? `${sides.w.name} vs ${sides.b.name}` : `${t('lawan', 'against')} ${sides.b.name}`}, ${t('langkah', 'move')} ${Math.ceil((chess.history().length + 1) / 2)}`;
   $('start').firstElementChild.textContent = 'Story'; for (const b of document.querySelectorAll('#title button')) b.classList.toggle('hot', b.id === (on ? 'resume' : 'start')); $('start').lastElementChild.textContent = !at ? t('Sembilan AI udah tumbang semua', 'All nine are down') : `${t('Lawan', 'Face')} #${rankOf(career.boss)} ${LOOK[career.boss].name}${at > 1 ? '' : t(', naik sampai ChatGPT', ', climb up to ChatGPT')}`;
   for (const k of ['start', 'startFree', 'startNet', 'startAi']) $(k).disabled = false; $('startNet').lastElementChild.textContent = arena?.code ? t(`Masuk lagi ke ${arena.code}`, `Back to ${arena.code}`) : t('Duel, cup, liga. Orang, agent, maskot', 'Duel, cup, league. People, agents, mascots'); screen('title'); paint();
