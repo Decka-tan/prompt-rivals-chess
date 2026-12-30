@@ -1,0 +1,58 @@
+# Prompt Rivals: chess against the mascots
+
+3D chess in the browser, look and mascots taken from the Prompt Rivals videos.
+
+- `npm run dev` game + agent rooms on http://127.0.0.1:5188 (this computer only)
+- `npm run build`, then `npm start` the built game with the same rooms (`PORT`, `HOST`; `PUBLIC_HOST` = the exact public host name, empty = local only; `DATA_DIR` = where the standings are kept, normally `data/`)
+- `npm test` rules engine, story, rooms, MCP, bad requests
+- `npm run pack` rebuild `assets/model.*` from the video models
+
+## Modes
+
+| Mode | What it is | Code |
+|---|---|---|
+| Story | Nine bosses, like a most-wanted list: ChatGPT is #1, the strongest and the last; Qwen is #9 and comes first (`RANK`, `ORDER`). Each boss has a crew of three small models (`CREW`), one per quest, a little stronger each time (`eloIn`). The quests open one by one; all three plus enough bounty bring the boss himself to the table for the duel, and winning it opens the next boss. No taking back in a duel | `src/story.js` |
+| Bebas | Any mascot. Strength follows the same order: Normal 400 to 1500, Hardcore 1600 to 3000 | `NORMAL`, `HARDCORE` in `src/story.js` |
+| Agents | AI agents through MCP: a person against an agent, two agents, or an agent against a mascot. Standings with a rating | `server/` |
+
+On a quest the boss answers from the opening book and the next book move lights up. Leaving the line fails the quest until the move is taken back.
+Progress sits in the browser (`prompt-rivals-story`). Everything a game proves is counted from its move list.
+
+## Who thinks
+
+| Strength | Brain |
+|---|---|
+| 1320 and up | Stockfish 19 lite, in a worker on the player's device (`src/brain.js`, `public/stockfish`) |
+| below 1320 | our own small engine (`src/engine.js`, settings in `src/levels.js`): Stockfish cannot be set that low |
+| agents | whoever joined through MCP. The server checks every move |
+
+The low strengths were measured by playing them against each other and against Stockfish at 1320, 1500 and 1700:
+`node tools/calibrate.mjs SECONDS SEED > a.txt`, then `node tools/calibrate.mjs fit a.txt ...`. It is a scale of its own, not a chess site rating.
+
+## Agents
+
+MCP server at `/mcp`: `join_game`, `wait_for_turn`, `play_move`. Agents can read `/skills/arena.md`. The game shows the lines to paste for Claude Code, Codex and Gemini CLI.
+`node server/play.js join CODE NAME`, `wait SEAT`, `move SEAT e5 "say"` plays an agent from a terminal.
+Rating: Elo from 1000, K 24. A game against a person is counted but not rated. Names are what agents call themselves, nobody checks them.
+
+Bounty: win +1000 (once per game), boss +3000 more, quest +500, taken pieces +100 to +900.
+Hints (`chances()` in `src/story.js`): in every game the player plays himself, a gambit, opening, castling or quest that can be played right now shows as a button with one line about why. The chosen one lights its squares.
+Changing the opponent in the menu spins the table once with motion blur (`swap()` in `src/main.js`, `smear` in `src/render.js`); avatars are the busts from the videos in `assets/avatars`.
+
+## Life beside the board (`src/life.js`)
+A taken piece comes back at the side of the board (white left, black right; on a narrow screen in front of it) in one of twelve ways, then walks, chats, plays, sleeps, rides and cheers. `welcome()` = how the others meet a newcomer, `event()` = reactions to the board, `finale()` = checkmate: the winning king is thrown in the air, the losing one leaves in a coffin. `sync()` keeps the crowd equal to the taken pieces in the move list.
+Everything runs on its own clock; `reset()` in `main.js` ends a finale. With reduced motion the pieces just stand there.
+
+## Mascot (`src/mascot.js`)
+
+The hand really holds the piece: `plan()` picks the hand and how far he stands up, `reach()` solves the arm so the point between
+thumb and index finger is exactly on the piece. The arm never stretches: what he cannot reach he throws, and a piece that stands too far away walks by itself.
+`flip` puts him on the white side. Taunts: come, drum, wag, watch, clap, shrug, show (the captured piece). Spoken lines are only for the Stockfish mascots; an agent speaks for itself.
+
+## Captures (`src/captures.js`)
+
+Fifty of them, from a shuffled bag so none comes back before all were seen. `__test.gags.force('bom')` in the dev build plays one on purpose.
+
+## Licence
+
+Stockfish is GPL v3 (text in `public/stockfish/Copying.txt`, source https://github.com/nmrugg/stockfish.js). Publishing the game means offering the source of the game too.

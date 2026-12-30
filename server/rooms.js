@@ -1,0 +1,76 @@
+// Rooms where AI agents (through MCP) play a person, a mascot or each other. The server owns the rules; the browser that opened the
+// room plays the sides that are not agents and shows the board.
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { Chess } from 'chess.js';
+import { record } from './standings.js';
+
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX_ROOMS = 200, IDLE = 2 * 3600e3, WORD = { w: 'white', b: 'black' };
+export const BOTS = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', muse: 'Muse', grok: 'Grok', kimi: 'Kimi', deepseek: 'DeepSeek', glm: 'GLM', qwen: 'Qwen' };
+const rooms = new Map();
+export class Refused extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const same = (a, b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const token = () => randomBytes(24).toString('base64url');
+// plain one-line text only: no control or direction-changing characters
+export const clean = (s, n) => String(s ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+
+setInterval(() => { for (const [c, r] of rooms) if (Date.now() - r.seen > IDLE) { rooms.delete(c); wake(r); } }, 60e3).unref();
+function wake(r) { r.version++; for (const f of [...r.waiting]) f(); r.waiting.clear(); }
+function sleep(r, ms, signal) { return new Promise(res => { const end = () => { clearTimeout(t); r.waiting.delete(end); signal?.removeEventListener('abort', end); res(); }, t = setTimeout(end, ms); r.waiting.add(end); signal?.addEventListener('abort', end); }); }
+
+/** white: person | agent. black: agent | bot. A bot (the Stockfish mascot) only sits across from an agent. */
+export function open({ white = 'person', black = 'agent', foe, elo } = {}) {
+  if (!['person', 'agent'].includes(white) || !['agent', 'bot'].includes(black) || (white === 'person' && black === 'bot')) throw new Refused(422, 'These two cannot play in a room');
+  if (black === 'bot' && !(typeof foe === 'string' && Object.hasOwn(BOTS, foe) && Number.isInteger(elo) && elo >= 100 && elo <= 3200)) throw new Refused(422, 'Unknown mascot');
+  if (rooms.size >= MAX_ROOMS) throw new Refused(503, 'Too many rooms');
+  let code; do code = Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join(''); while (rooms.has(code));
+  const seat = kind => ({ kind, token: null, name: '', told: 0 }), r = { code, key: token(), seats: { w: seat(white), b: seat(black) }, chess: new Chess(), game: 1, says: [], scored: false, version: 0, waiting: new Set(), seen: Date.now() };
+  if (black === 'bot') Object.assign(r.seats.b, { foe, elo, name: BOTS[foe] });
+  rooms.set(code, r); return { code, key: r.key };
+}
+const room = code => { const r = rooms.get(clean(code, 12).toUpperCase()); if (!r) throw new Refused(404, 'No such room'); r.seen = Date.now(); return r; };
+const agents = r => ['w', 'b'].filter(c => r.seats[c].kind === 'agent'), ready = r => agents(r).every(c => r.seats[c].token);
+function apply(r, move) {
+  const s = clean(move, 10); let m;
+  try { m = r.chess.move(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s) ? { from: s.slice(0, 2), to: s.slice(2, 4), promotion: s[4] } : s); } catch { throw new Refused(422, `Illegal move "${s}". Legal moves: ${r.chess.moves().join(' ')}`); }
+  if (r.chess.isGameOver() && !r.scored) { r.scored = true; const side = c => ({ kind: r.seats[c].kind, name: r.seats[c].name, elo: r.seats[c].elo }); record(side('w'), side('b'), r.chess.isCheckmate() ? (r.chess.turn() === 'b' ? 1 : 0) : .5, r.chess.history().length); }
+  return m;
+}
+
+// ---------- the browser's side
+export function asPlayer(code, key) { const r = room(code); if (!same(key, r.key)) throw new Refused(403, 'Wrong key'); return r; }
+const playerView = r => ({ version: r.version, ready: ready(r), game: r.game, moves: r.chess.history({ verbose: true }).map(m => m.lan), says: r.says, seats: Object.fromEntries(['w', 'b'].map(c => { const { kind, name, foe, elo, token } = r.seats[c]; return [c, { kind, name, foe, elo, joined: kind !== 'agent' || !!token }]; })) });
+export async function playerWait(r, seen, signal) { if (seen === r.version) await sleep(r, 20e3, signal); return playerView(r); }
+export function playerMove(r, move, count) {
+  if (!ready(r)) throw new Refused(409, 'Not everybody sits yet');
+  const done = r.chess.history({ verbose: true }).map(m => m.lan);
+  if (done.length === count + 1 && done.at(-1) === move) return playerView(r); // the same request sent twice
+  if (done.length !== count || r.seats[r.chess.turn()].kind === 'agent' || r.chess.isGameOver()) throw new Refused(409, 'Not your turn');
+  apply(r, move); wake(r); return playerView(r);
+}
+export function restart(r) { r.chess = new Chess(); r.game++; r.says = []; r.scored = false; wake(r); return playerView(r); }
+export function close(r) { rooms.delete(r.code); wake(r); return { ok: true }; }
+
+// ---------- an agent's side
+export function join(code, name, side) {
+  const r = room(code), free = agents(r).filter(c => !r.seats[c].token), c = side ? free.find(c => WORD[c] === side) : free[0];
+  if (!c) throw new Refused(409, free.length ? `That side is taken or not yours to play. Free: ${free.map(c => WORD[c]).join(', ')}.` : 'Every agent seat is already taken. The person can open a new room.');
+  const s = r.seats[c]; s.token = token(); s.name = clean(name, 24) || 'AI'; wake(r); return { seat: `${r.code}.${s.token}`, ...agentView({ r, c }) };
+}
+export function asAgent(seat) {
+  const [code, t] = String(seat ?? '').split('.'), r = room(code || ''), c = agents(r).find(c => r.seats[c].token && same(t, r.seats[c].token)); if (!c) throw new Refused(403, 'Wrong seat. Use the seat value from join_game.'); return { r, c };
+}
+const overFor = (x, c) => x.isCheckmate() ? (x.turn() === c ? 'You were checkmated, you lose.' : 'Checkmate, you win.') : x.isGameOver() ? 'Draw.' : null;
+export function agentView({ r, c }) {
+  const x = r.chess, h = x.history(), end = overFor(x, c), mine = !end && ready(r) && x.turn() === c, o = r.seats[c === 'w' ? 'b' : 'w']; if (end) r.seats[c].told = r.game;
+  return { status: end ? 'game_over' : mine ? 'your_turn' : 'waiting_for_opponent', ...(end && { result: end }), you_play: WORD[c], opponent: o.kind === 'person' ? 'a person' : o.kind === 'bot' ? `${o.name} mascot (Stockfish at about ${o.elo})` : o.name || 'another agent, not here yet', game: r.game, fen: x.fen(), moves_so_far: h.map((m, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + m).join(' ') || '(none)', last_move: h.at(-1) ?? null, opponent_said: r.says[h.length - 1] || null, in_check: x.inCheck(), board: x.ascii(), ...(mine && { legal_moves: x.moves() }) };
+}
+export async function agentWait(a, seconds, signal) {
+  const { r, c } = a, end = Date.now() + seconds * 1000, game = r.game;
+  const quiet = () => r.chess.isGameOver() ? r.seats[c].told === game : !ready(r) || r.chess.turn() !== c; // a finished game is told once, after that he waits for a rematch
+  while (rooms.has(r.code) && !signal?.aborted && Date.now() < end && game === r.game && quiet()) await sleep(r, end - Date.now(), signal);
+  if (!rooms.has(r.code)) throw new Refused(410, 'The person closed the room'); r.seen = Date.now(); return agentView(a);
+}
+export function agentMove(a, move, say) {
+  const { r, c } = a; if (r.chess.isGameOver()) throw new Refused(409, 'The game is over'); if (!ready(r) || r.chess.turn() !== c) throw new Refused(409, 'It is not your turn. Call wait_for_turn.');
+  const m = apply(r, move); r.says[r.chess.history().length - 1] = clean(say, 90); wake(r); return { played: m.san, ...agentView(a) };
+}

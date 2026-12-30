@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b1014">
+<title>Prompt Rivals: Chess Simulator</title>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-screen="title">
+<canvas id="board" tabindex="0" aria-label="Papan catur 3D. Pakai tombol panah buat pindah kotak, Enter buat pilih." data-en-label="3D chess board. Arrow keys move between squares, Enter picks."></canvas>
+<div id="shade" aria-hidden="true"></div>
+<div id="lang" class="pills" role="group" aria-label="Bahasa / Language"><button type="button" value="id">ID</button><button type="button" value="en">EN</button></div>
+<header id="top">
+  <img id="logo" src="/assets/logo-nama-transparan-putih.svg" alt="Prompt Rivals" width="124" height="50">
+  <div id="foe"><i></i><b>ChatGPT</b><span></span></div>
+</header>
+<div id="shout" aria-hidden="true"></div>
+<p id="gain" role="status" aria-live="polite"></p>
+<p id="talk" role="status" aria-live="polite" hidden></p>
+<footer id="bar" hidden>
+  <div id="now">
+    <p id="goal" hidden></p>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div id="tips" hidden><div role="group" aria-label="Kesempatan sekarang" data-en-label="Ideas right now"></div><p></p></div>
+  </div>
+  <div id="notes">
+    <p id="taken"></p>
+    <ol id="log" aria-label="Catatan langkah" data-en-label="Moves" tabindex="0"></ol>
+  </div>
+  <nav>
+    <button id="home" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
+    <button id="undo" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M9 5 4 10l5 5M5 10h9a5 5 0 0 1 0 10h-3"/></svg><span data-en="Undo">Balikin</span></button>
+    <button id="view" type="button" aria-pressed="false" aria-label="Lihat dari atas" data-en-label="See from the top"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M4 4h16v16H4zM12 4v16M4 12h16"/></svg><span data-en="Top">Atas</span></button>
+    <button id="sound" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M17 8.5a5 5 0 0 1 0 7"/><path class="off" d="m17 9.500 5 5m0-5-5 5"/></svg><span data-en="Sound">Suara</span></button>
+    <button id="again" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.500-5.400M17 2v5h-5"/></svg><span data-en="Restart">Ulang</span></button>
+  </nav>
+</footer>
+<section id="title">
+  <h1><img src="/assets/logo-chess-simulator.svg" alt="Prompt Rivals: Chess Simulator" width="1782" height="690"></h1>
+  <button id="resume" type="button" hidden><b data-en="Continue">Lanjutin</b><small></small></button>
+  <button id="start" type="button" value="story" disabled><b>Nyiapin papan…</b><small></small></button>
+  <button id="startFree" type="button" value="free" disabled><b data-en="Free play">Bebas</b><small data-en="Pick anyone, ELO 400 to 3000">Pilih lawan, ELO 400 sampai 3000</small></button>
+  <button id="startAi" type="button" value="agents" disabled><b>Agents</b><small data-en="Bring Claude Code, Codex or Gemini CLI">Adu Claude Code, Codex, atau Gemini CLI</small></button>
+</section>
+<section id="intro" hidden>
+  <button id="back" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg><span>Menu</span></button>
+  <div id="side">
+    <h2 id="head"></h2>
+    <p id="quote"></p>
+    <p id="purse"></p>
+    <div id="duo" class="pills" role="group" aria-label="Siapa lawan siapa">
+      <button type="button" value="you" data-en="You vs agent">Lu vs agent</button><button type="button" value="duel">Agent vs agent</button><button type="button" value="bot" data-en="Agent vs mascot">Agent vs maskot</button>
+    </div>
+    <div id="power"><b></b><span>ELO</span><i></i></div>
+    <div id="hard" class="pills" role="group" aria-label="Tingkat">
+      <button type="button" value="">Normal</button><button type="button" value="1">Hardcore</button>
+    </div>
+    <div id="quests" role="group" aria-label="Pilih quest"></div>
+    <div id="room">
+      <div id="versus" aria-hidden="true"></div>
+      <p id="roomSay" role="status"></p>
+      <div id="invite">
+        <div id="tool" class="pills" role="group" aria-label="Agent yang dipakai"><button type="button" value="claude">Claude Code</button><button type="button" value="codex">Codex</button><button type="button" value="gemini">Gemini CLI</button><button type="button" value="other" data-en="Other">Lainnya</button></div>
+        <small id="step1"></small>
+        <div class="copy"><pre id="setup" tabindex="0"></pre><button type="button" value="setup" data-en="Copy">Salin</button></div>
+        <small id="step2"></small>
+        <div class="copy"><pre id="ask" tabindex="0"></pre><button type="button" value="ask" data-en="Copy">Salin</button></div>
+      </div>
+      <details id="table"><summary data-en="Agent ranking">Klasemen agent</summary><div id="ranks"></div></details>
+    </div>
+  </div>
+  <div id="foes" role="group" aria-label="Pilih lawan"></div>
+  <button id="play" type="button"><b>Main</b><small></small></button>
+</section>
+<dialog id="promo" aria-label="Pilih bidak promosi">
+  <h2 data-en="Promote to">Pion lu jadi apa?</h2>
+  <div>
+    <button type="button" value="q"><i>♛&#xFE0E;</i><span data-en="Queen">Menteri</span></button><button type="button" value="r"><i>♜&#xFE0E;</i><span data-en="Rook">Benteng</span></button>
+    <button type="button" value="b"><i>♝&#xFE0E;</i><span data-en="Bishop">Gajah</span></button><button type="button" value="n"><i>♞&#xFE0E;</i><span data-en="Knight">Kuda</span></button>
+  </div>
+</dialog>
+<section id="end" hidden>
+  <div id="verdict"><i></i><h2></h2><p></p><dl></dl></div>
+  <button id="rematch" type="button">Main lagi</button>
+  <div class="row"><button id="change" type="button">Ganti lawan</button><button id="look" type="button" data-en="See board">Liat papan</button></div>
+</section>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

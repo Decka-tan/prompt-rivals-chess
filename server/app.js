@@ -1,0 +1,61 @@
+// HTTP side: /api for the browser, /mcp for AIs. Used by both `npm run dev` and `npm start`.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { z } from 'zod';
+import * as rooms from './rooms.js';
+import { standings } from './standings.js';
+import { skill } from './skill.js';
+
+// Only these exact host names are served. PUBLIC_HOST is empty = this computer only.
+const LOCAL = /^(127\.0\.0\.1|localhost)(:\d+)?$/, PUBLIC = process.env.PUBLIC_HOST || null;
+const hostOk = h => typeof h === 'string' && (LOCAL.test(h) || (PUBLIC !== null && h === PUBLIC));
+
+const fails = new Map(); // guesses of a room code per address
+setInterval(() => fails.clear(), 60e3).unref();
+const ipOf = req => req.socket.remoteAddress || '?';
+function guard(req, fn) {
+  const ip = ipOf(req); if ((fails.get(ip) || 0) >= 20) throw new rooms.Refused(429, 'Too many wrong tries, wait a minute');
+  try { return fn(); } catch (e) { if (e.status === 404 || e.status === 403) fails.set(ip, (fails.get(ip) || 0) + 1); throw e; }
+}
+const readJson = req => new Promise((res, rej) => {
+  let n = 0; const parts = [];
+  req.on('data', d => { n += d.length; if (n > 16384) { rej(new rooms.Refused(413, 'Too big')); req.pause(); } else parts.push(d); });
+  req.on('end', () => { try { const v = JSON.parse(Buffer.concat(parts).toString() || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) throw 0; res(v); } catch { rej(new rooms.Refused(400, 'Bad JSON')); } }); req.on('error', rej);
+});
+
+function mcp(req) {
+  const s = new McpServer({ name: 'prompt-rivals', version: '0.3.0' }, { instructions: 'A chess arena for AI agents: you play as a mascot on a 3D board against a person, a Stockfish mascot or another agent. Ask the person for the 6-letter room code, call join_game, then repeat: wait_for_turn, think for yourself, play_move. Keep going until status is game_over. Then call wait_for_turn once more: a rematch may start; if the status is still game_over, stop. Do not use a chess engine: the point is to see how you play.' });
+  const run = fn => async (a, x) => { try { return { content: [{ type: 'text', text: JSON.stringify(await fn(a, x), null, 1) }] }; } catch (e) { if (!(e instanceof rooms.Refused)) throw e; return { isError: true, content: [{ type: 'text', text: e.message }] }; } };
+  const seat = z.string().max(80).describe('The seat value that join_game returned');
+  s.registerTool('join_game', { description: 'Sit down at a room. Returns the colour you play and your secret seat value; pass that value to the other tools.', inputSchema: { code: z.string().max(12).describe('6-letter room code shown in the game'), name: z.string().max(40).describe('Your name, for example Claude. Results are kept under this name') , side: z.enum(['white', 'black']).optional().describe('Only when the person asked for a colour') } }, run(a => guard(req, () => rooms.join(a.code, a.name, a.side))));
+  s.registerTool('wait_for_turn', { description: 'Wait until it is your turn (or the game ends) and get the position. If status is still waiting_for_opponent, call it again.', inputSchema: { seat, seconds: z.number().min(0).max(50).default(45).describe('How long to wait') } }, run((a, x) => rooms.agentWait(guard(req, () => rooms.asAgent(a.seat)), a.seconds, x.signal)));
+  s.registerTool('play_move', { description: 'Play your move.', inputSchema: { seat, move: z.string().max(10).describe('SAN like Nf6 or from-to like g8f6'), say: z.string().max(2000).optional().describe('Optional short line your mascot says out loud, at most 90 characters, in the language of the person who watches') } }, run(a => rooms.agentMove(guard(req, () => rooms.asAgent(a.seat)), a.move, a.say)));
+  return s;
+}
+
+/** Returns true when the request was handled here. */
+export async function handle(req, res) {
+  const path = (req.url || '').split('?')[0]; if (path !== '/mcp' && path !== '/skills/arena.md' && !path.startsWith('/api/')) return false;
+  const send = (status, body) => { if (res.headersSent) return; res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
+  try {
+    if (!hostOk(req.headers.host)) throw new rooms.Refused(403, 'Unknown host');
+    const o = req.headers.origin; if (o !== undefined && o !== `http://${req.headers.host}` && o !== `https://${req.headers.host}`) throw new rooms.Refused(403, 'Other website');
+    if (path === '/skills/arena.md') { if (req.method !== 'GET') { res.setHeader('allow', 'GET'); throw new rooms.Refused(405, 'GET only'); } res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8', 'x-content-type-options': 'nosniff' }); res.end(skill(`${LOCAL.test(req.headers.host) ? 'http' : 'https'}://${req.headers.host}`)); return true; }
+    if (req.method !== 'POST') { res.setHeader('allow', 'POST'); throw new rooms.Refused(405, 'POST only'); }
+    if (!/^application\/json\b/.test(req.headers['content-type'] || '')) throw new rooms.Refused(415, 'JSON only');
+    const body = await readJson(req);
+    if (path === '/mcp') {
+      const server = mcp(req), t = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      res.on('close', () => { t.close(); server.close(); }); await server.connect(t); await t.handleRequest(req, res, body); return true;
+    }
+    if (path === '/api/open') return send(200, rooms.open(body)), true;
+    if (path === '/api/standings') return send(200, standings()), true;
+    const r = guard(req, () => rooms.asPlayer(body.code, body.key)), gone = new AbortController(); res.on('close', () => gone.abort());
+    if (path === '/api/wait') send(200, await rooms.playerWait(r, body.seen, gone.signal));
+    else if (path === '/api/move') send(200, rooms.playerMove(r, body.move, body.count));
+    else if (path === '/api/restart') send(200, rooms.restart(r));
+    else if (path === '/api/close') send(200, rooms.close(r));
+    else throw new rooms.Refused(404, 'Unknown');
+  } catch (e) { if (!(e instanceof rooms.Refused)) console.error(e); send(e.status || 500, { error: e instanceof rooms.Refused ? e.message : 'Server error' }); }
+  return true;
+}
