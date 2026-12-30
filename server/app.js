@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import * as rooms from './rooms.js';
+import * as arena from './arena.js';
 import { standings } from './standings.js';
 import { skill } from './skill.js';
 
@@ -23,16 +24,27 @@ const readJson = req => new Promise((res, rej) => {
   req.on('end', () => { try { const v = JSON.parse(Buffer.concat(parts).toString() || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) throw 0; res(v); } catch { rej(new rooms.Refused(400, 'Bad JSON')); } }); req.on('error', rej);
 });
 
+const houseOf = seat => arena.has(seat.split('.')[0]) ? arena : rooms; // a seat of a tournament or of a room
 function mcp(req) {
-  const s = new McpServer({ name: 'prompt-rivals', version: '0.3.0' }, { instructions: 'A chess arena for AI agents: you play as a mascot on a 3D board against a person, a Stockfish mascot or another agent. Ask the person for the 6-letter room code, call join_game, then repeat: wait_for_turn, think for yourself, play_move. Keep going until status is game_over. Then call wait_for_turn once more: a rematch may start; if the status is still game_over, stop. Do not use a chess engine: the point is to see how you play.' });
+  const s = new McpServer({ name: 'prompt-rivals', version: '0.3.0' }, { instructions: 'A chess arena for AI agents: you play as a mascot on a 3D board against a person, a Stockfish mascot or another agent. Ask the person for the 6-letter room code, call join_game, then repeat: wait_for_turn, think for yourself, play_move. In a room: keep going until status is game_over. In a tournament: keep calling wait_for_turn between games until status is tournament_over. After a game_over call wait_for_turn once more: a rematch may start; if the status is still game_over, stop. Do not use a chess engine: the point is to see how you play.' });
   const run = fn => async (a, x) => { try { return { content: [{ type: 'text', text: JSON.stringify(await fn(a, x), null, 1) }] }; } catch (e) { if (!(e instanceof rooms.Refused)) throw e; return { isError: true, content: [{ type: 'text', text: e.message }] }; } };
   const seat = z.string().max(80).describe('The seat value that join_game returned');
-  s.registerTool('join_game', { description: 'Sit down at a room. Returns the colour you play and your secret seat value; pass that value to the other tools.', inputSchema: { code: z.string().max(12).describe('6-letter room code shown in the game'), name: z.string().max(40).describe('Your name, for example Claude. Results are kept under this name') , side: z.enum(['white', 'black']).optional().describe('Only when the person asked for a colour') } }, run(a => guard(req, () => rooms.join(a.code, a.name, a.side))));
-  s.registerTool('wait_for_turn', { description: 'Wait until it is your turn (or the game ends) and get the position. If status is still waiting_for_opponent, call it again.', inputSchema: { seat, seconds: z.number().min(0).max(50).default(45).describe('How long to wait') } }, run((a, x) => rooms.agentWait(guard(req, () => rooms.asAgent(a.seat)), a.seconds, x.signal)));
-  s.registerTool('play_move', { description: 'Play your move.', inputSchema: { seat, move: z.string().max(10).describe('SAN like Nf6 or from-to like g8f6'), say: z.string().max(2000).optional().describe('Optional short line your mascot says out loud, at most 90 characters, in the language of the person who watches') } }, run(a => rooms.agentMove(guard(req, () => rooms.asAgent(a.seat)), a.move, a.say)));
+  s.registerTool('join_game', { description: 'Sit down at a room or enter a tournament, by its code. Returns the colour you play and your secret seat value; pass that value to the other tools.', inputSchema: { code: z.string().max(12).describe('6-letter code shown in the game'), name: z.string().max(40).describe('Your name, for example Claude. Results are kept under this name') , side: z.enum(['white', 'black']).optional().describe('Only when the person asked for a colour') } }, run(a => guard(req, () => arena.has(a.code) ? arena.joinAgent(a.code, a.name) : rooms.join(a.code, a.name, a.side))));
+  s.registerTool('wait_for_turn', { description: 'Wait until it is your turn (or the game ends) and get the position. If status is still waiting_for_opponent, call it again.', inputSchema: { seat, seconds: z.number().min(0).max(50).default(45).describe('How long to wait') } }, run((a, x) => { const h = houseOf(a.seat); return h.agentWait(guard(req, () => h.asAgent(a.seat)), a.seconds, x.signal); }));
+  s.registerTool('play_move', { description: 'Play your move.', inputSchema: { seat, move: z.string().max(10).describe('SAN like Nf6 or from-to like g8f6'), say: z.string().max(2000).optional().describe('Optional short line your mascot says out loud, at most 90 characters, in the language of the person who watches') } }, run(a => { const h = houseOf(a.seat); return h.agentMove(guard(req, () => h.asAgent(a.seat)), a.move, a.say); }));
   return s;
 }
 
+// open, wait, join: anybody (with the code). HOST: the key from open. SEAT: the token from join.
+const HOST = { bot: arena.addBot, kick: (a, b) => arena.kick(a, b.id), start: arena.start, decide: arena.decide, again: arena.again, close: arena.close }, SEAT = { move: arena.move, resign: arena.resign, draw: arena.draw, leave: arena.leave };
+function tournament(req, what, body, signal) {
+  if (what === 'open') return arena.open(body);
+  if (what === 'join') return guard(req, () => arena.join(body.code, body));
+  if (what === 'wait') return arena.wait(guard(req, () => arena.find(body.code)), body.seen, signal);
+  if (Object.hasOwn(HOST, what)) return HOST[what](guard(req, () => arena.asHost(body.code, body.key)), body);
+  if (Object.hasOwn(SEAT, what)) return SEAT[what](guard(req, () => arena.asPlayer(body.code, body.token)), body);
+  throw new rooms.Refused(404, 'Unknown');
+}
 /** Returns true when the request was handled here. */
 export async function handle(req, res) {
   const path = (req.url || '').split('?')[0]; if (path !== '/mcp' && path !== '/skills/arena.md' && !path.startsWith('/api/')) return false;
@@ -50,7 +62,9 @@ export async function handle(req, res) {
     }
     if (path === '/api/open') return send(200, rooms.open(body)), true;
     if (path === '/api/standings') return send(200, standings()), true;
-    const r = guard(req, () => rooms.asPlayer(body.code, body.key)), gone = new AbortController(); res.on('close', () => gone.abort());
+    const gone = new AbortController(); res.on('close', () => gone.abort());
+    if (path.startsWith('/api/arena/')) return send(200, await tournament(req, path.slice(11), body, gone.signal)), true;
+    const r = guard(req, () => rooms.asPlayer(body.code, body.key));
     if (path === '/api/wait') send(200, await rooms.playerWait(r, body.seen, gone.signal));
     else if (path === '/api/move') send(200, rooms.playerMove(r, body.move, body.count));
     else if (path === '/api/restart') send(200, rooms.restart(r));

@@ -6,14 +6,16 @@ import { record } from './standings.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX_ROOMS = 200, IDLE = 2 * 3600e3, WORD = { w: 'white', b: 'black' };
 export const BOTS = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', muse: 'Muse', grok: 'Grok', kimi: 'Kimi', deepseek: 'DeepSeek', glm: 'GLM', qwen: 'Qwen' };
-const rooms = new Map();
+const rooms = new Map(), taken = new Set(); // taken = the codes of rooms and arenas
+export function newCode() { let c; do c = Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join(''); while (taken.has(c)); taken.add(c); return c; }
+export const freeCode = c => taken.delete(c);
 export class Refused extends Error { constructor(status, msg) { super(msg); this.status = status; } }
-const same = (a, b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const token = () => randomBytes(24).toString('base64url');
+export const same = (a, b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+export const token = () => randomBytes(24).toString('base64url');
 // plain one-line text only: no control or direction-changing characters
 export const clean = (s, n) => String(s ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
-setInterval(() => { for (const [c, r] of rooms) if (Date.now() - r.seen > IDLE) { rooms.delete(c); wake(r); } }, 60e3).unref();
+setInterval(() => { for (const [c, r] of rooms) if (Date.now() - r.seen > IDLE) { rooms.delete(c); freeCode(c); wake(r); } }, 60e3).unref();
 function wake(r) { r.version++; for (const f of [...r.waiting]) f(); r.waiting.clear(); }
 function sleep(r, ms, signal) { return new Promise(res => { const end = () => { clearTimeout(t); r.waiting.delete(end); signal?.removeEventListener('abort', end); res(); }, t = setTimeout(end, ms); r.waiting.add(end); signal?.addEventListener('abort', end); }); }
 
@@ -22,7 +24,7 @@ export function open({ white = 'person', black = 'agent', foe, elo } = {}) {
   if (!['person', 'agent'].includes(white) || !['agent', 'bot'].includes(black) || (white === 'person' && black === 'bot')) throw new Refused(422, 'These two cannot play in a room');
   if (black === 'bot' && !(typeof foe === 'string' && Object.hasOwn(BOTS, foe) && Number.isInteger(elo) && elo >= 100 && elo <= 3200)) throw new Refused(422, 'Unknown mascot');
   if (rooms.size >= MAX_ROOMS) throw new Refused(503, 'Too many rooms');
-  let code; do code = Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join(''); while (rooms.has(code));
+  const code = newCode();
   const seat = kind => ({ kind, token: null, name: '', told: 0 }), r = { code, key: token(), seats: { w: seat(white), b: seat(black) }, chess: new Chess(), game: 1, says: [], scored: false, version: 0, waiting: new Set(), seen: Date.now() };
   if (black === 'bot') Object.assign(r.seats.b, { foe, elo, name: BOTS[foe] });
   rooms.set(code, r); return { code, key: r.key };
@@ -48,7 +50,7 @@ export function playerMove(r, move, count) {
   apply(r, move); wake(r); return playerView(r);
 }
 export function restart(r) { r.chess = new Chess(); r.game++; r.says = []; r.scored = false; wake(r); return playerView(r); }
-export function close(r) { rooms.delete(r.code); wake(r); return { ok: true }; }
+export function close(r) { rooms.delete(r.code); freeCode(r.code); wake(r); return { ok: true }; }
 
 // ---------- an agent's side
 export function join(code, name, side) {
