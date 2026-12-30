@@ -28,6 +28,10 @@ export const FRONTIER = { chatgpt: 'GPT Astra', claude: 'Fable', gemini: 'Neon',
 export const modelOf = (id, hard = false) => `${id}:${hard ? 4 : LOWER[id]}`;
 export const faceOf = (id, quest) => quest === 'boss' || quest === null || quest === undefined ? id : `${id}:${quest}`, houseOf = face => face.split(':')[0];
 export const eloIn = (id, quest) => { const b = eloOf(id), i = ORDER.indexOf(id), under = i ? NORMAL[i - 1] : 300; return quest === 'boss' ? b : Math.round((under + (b - under) * (quest + 1) / 4) / 5) * 5; }; // three steps up to the boss
+// every boss is harder than the one before, not only by ELO: less taking back, then a clock, then a shorter one
+const UNDOS = [Infinity, Infinity, 8, 6, 5, 4, 3, 2, 1], QUEST_TIME = ['off', 'off', 'off', 'off', 'off', '15|10', '15|10', '10|5', '10|0'], BOSS_TIME = ['off', '15|10', '15|10', '10|5', '10|0', '5|5', '5|5', '5|0', '3|2'];
+/** { time, undos } of one game in the story */
+export const rulesOf = (id, quest) => { const i = ORDER.indexOf(id); return quest === 'boss' ? { time: BOSS_TIME[i], undos: 0 } : { time: QUEST_TIME[i], undos: UNDOS[i] }; };
 export const QUESTS = Object.fromEntries(ORDER.map((id, i) => [id, LADDER[i]]));
 /** How far a quest is in this game. h = chess.js history({ verbose: true }). { done, off, have, need } ; off = cannot be done any more unless a move is taken back */
 export function check(quest, h) {

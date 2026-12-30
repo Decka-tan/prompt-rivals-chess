@@ -171,6 +171,20 @@ nav [aria-pressed=true]{--slab:var(--cream);color:var(--ink)}
 :is(#sound,#tune) g{display:none}[data-hear=all] .all,[data-hear=fx] .fx,[data-hear=off] .off{display:inline!important}[data-hear=off] svg{opacity:.6}
 #notes{display:none}
 
+/* the clock: his time, your time. The lit one runs */
+#clock{display:flex;gap:5px}#clock[hidden]{display:none}
+#clock span{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;gap:9px;min-width:88px;height:46px;padding:0 13px;color:var(--sand);transition:color .15s}
+#clock span::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:5px;transform:var(--cut);background:var(--ink);transition:background-color .15s}
+#clock b{font:400 25px/1 Anton,sans-serif;font-variant-numeric:tabular-nums}
+#clock i{width:11px;height:11px;border-radius:50%;border:2px solid #8b6a70;background:#1b1014}#clock .w i{background:#fff6e2;border-color:#fff6e2}
+#clock .on{color:var(--ink)}#clock .on::before{background:var(--cream)}#clock .on.w i{border-color:#8b6a70}
+#clock .low:not(.on){color:#ff8a78}#clock .low.on{color:#fff}#clock .low.on::before{background:#d8281c;animation:hurry .5s infinite alternate}
+@keyframes hurry{to{background:#8e130b}}
+@media(max-width:899px){body.timed[data-screen=play] #logo{display:none}body.timed #foe{grid-template-columns:52px auto;padding-right:14px;column-gap:7px}body.timed #foe::before{background:linear-gradient(90deg,var(--c) 52px,var(--ink) 0)}body.timed #foe b{font-size:19px;white-space:nowrap}body.timed #foe img{width:56px;height:56px}#clock span{min-width:78px;height:44px;padding:0 9px}#clock b{font-size:23px}}
+#time{gap:5px;overflow-x:auto;scrollbar-width:none;margin:0 -6px;padding:0 6px}#time button{flex:1 0 66px;min-height:50px;padding:4px 6px;display:grid;place-content:center;justify-items:center;gap:1px}
+#time b{font:400 19px/1.1 Anton,sans-serif}#time small{font-size:13px;font-weight:600;line-height:1.15;white-space:nowrap}
+.rule{display:flex;flex-wrap:wrap;gap:6px}.rule:empty{display:none}.rule span{padding:3px 10px;border-radius:4px;background:#ffffff1c;font-weight:700}
+
 /* the result: a band at the top, buttons at the bottom, the party in between */
 body[data-end] :is(#top,#talk){visibility:hidden}
 #end{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto auto;gap:10px;padding:calc(24px + env(safe-area-inset-top)) 22px calc(16px + env(safe-area-inset-bottom));pointer-events:none;background:linear-gradient(0deg,#120709e6,#0000 190px)}
@@ -211,7 +225,7 @@ dialog i{font:400 44px/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",s
 #head{font-size:clamp(60px,min(14vh,7.7vw),150px);line-height:1.04;white-space:nowrap}
 #intro[data-mode=story] #head,#intro[data-mode=agents] #head{font-size:clamp(50px,min(10.5vh,6vw),104px)}
 #quote{font-size:clamp(19px,2.7vh,27px);max-width:24ch;margin:0}#hard button{min-height:52px;font-size:17px}
-#power b{font-size:56px}#power i{height:16px}#hard{max-width:320px}
+#power b{font-size:56px}#power i{height:16px}#hard{max-width:320px}body[data-screen=play] #clock{position:absolute;left:50%;top:26px;transform:translateX(-50%)}#clock span{min-width:132px;height:58px}#clock b{font-size:34px}
 #quests button{min-height:clamp(44px,6.4vh,58px)}#quests b{font-size:clamp(17px,2.2vh,22px)}#quests small{font-size:clamp(16px,2vh,19px)}#quests button>span,#how li,#how p{font-size:clamp(15px,1.9vh,18px)}#purse{margin-top:-6px;font-size:17px}#purse b{font-size:28px}
 #foes{padding:44px 0 26px calc(var(--x));margin:0;gap:clamp(8px,.8vw,14px);overflow:visible;align-self:end;animation:up .45s var(--ease)}
 #foes button{flex:1;width:auto;min-width:0;max-width:150px;height:clamp(104px,17vh,156px);padding-bottom:10px}
@@ -242,9 +256,9 @@ dialog i{font:400 44px/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",s
 #log li::before{content:counter(n);color:var(--sand);font-weight:500;font-size:14px}
 #log span{padding:7px 9px;border-radius:4px}#log .now{background:var(--cream);color:var(--ink)}
 nav{max-width:none;grid-row:3}nav button{min-height:60px}
-#shout{left:0;right:376px;top:18vh}#gain{inset:calc(18vh + 170px) 376px auto 0}
-#talk{top:22px}body[data-screen=play] #talk{left:calc((100% - 376px)/2)}
-body[data-screen=play] #talk.w{left:calc((100% - 376px)*.3);top:84px}body[data-screen=play] #talk.b{left:calc((100% - 376px)*.72);top:84px}
+#shout{left:0;right:0;top:18vh}#gain{inset:calc(18vh + 170px) 0 auto 0}#time button{flex-basis:52px;padding:4px 3px}
+#talk{top:22px}body[data-screen=play].timed #talk{top:96px}
+body[data-screen=play] #talk.w{left:32%;top:84px}body[data-screen=play] #talk.b{left:68%;top:84px}
 #end{inset:26px 28px 26px auto;width:340px;padding:0;background:none;gap:12px}
 #verdict{padding:24px 26px 22px;gap:8px}#verdict h2{font-size:78px}#verdict h2.long{font-size:44px;padding-right:0}#verdict p{font-size:20px}#verdict dl{font-size:17px;gap:2px 18px}
 #verdict{margin-top:128px}#verdict i{right:14px;bottom:100%;width:170px;height:150px}#verdict i::before{display:none}#verdict img{width:150px;height:150px;right:8px}#end.won #verdict img{transform:rotate(14deg) translateY(14px)}

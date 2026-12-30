@@ -62,3 +62,8 @@ test('every quest has its own opponent from the crew, each one stronger than the
   assert.equal(faceOf('qwen', 1), 'qwen:1'); assert.equal(faceOf('qwen', 'boss'), 'qwen'); assert.equal(faceOf('qwen', null), 'qwen');
   let l = levelFor(300); for (let e = 310; e <= 1000; e += 10) { const n = levelFor(e); assert.ok(n.noise <= l.noise && n.slip <= l.slip, `level ${e}`); l = n; } assert.ok(levelFor(1300).depth === 2 && levelFor(1310).depth === 2);
 });
+test('every boss is stricter than the one before: fewer undos, less time, never the other way', async () => {
+  const { rulesOf } = await import('../src/story.js'), { timeOf } = await import('../src/clock.js'), long = id => { const t = timeOf(id); return t.base ? t.base + 40 * t.inc : Infinity; };
+  for (const kind of [0, 'boss']) ORDER.slice(1).forEach((id, i) => { const a = rulesOf(ORDER[i], kind), b = rulesOf(id, kind); assert.ok(b.undos <= a.undos && long(b.time) <= long(a.time), `${id} ${kind}`); });
+  assert.deepEqual(rulesOf('qwen', 0), { time: 'off', undos: Infinity }); assert.deepEqual(rulesOf('chatgpt', 'boss'), { time: '3|2', undos: 0 });
+});

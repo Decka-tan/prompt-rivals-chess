@@ -18,10 +18,10 @@ function stockfish() {
   w.onmessage = e => { if (typeof e.data === 'string') hear?.(e.data); }; w.onerror = e => { dead = Error('Stockfish failed: ' + e.message); hear?.(dead); };
   const ready = until(['uci'], /^uciok/, 40000); ready.catch(() => {});
   let line = Promise.resolve(); // one search at a time
-  const go = (moves, elo) => line = line.catch(() => {}).then(async () => {
+  const go = (moves, elo, most) => line = line.catch(() => {}).then(async () => {
     await ready;
     await until(['setoption name UCI_LimitStrength value true', `setoption name UCI_Elo value ${elo}`, 'isready'], /^readyok/, 15000);
-    const l = await until([`position startpos${moves.length ? ' moves ' + moves.join(' ') : ''}`, `go movetime ${elo > 2000 ? 1000 : 600}`], /^bestmove/, 20000);
+    const l = await until([`position startpos${moves.length ? ' moves ' + moves.join(' ') : ''}`, `go movetime ${Math.round(Math.min(most, elo > 2000 ? 1000 : 600))}`], /^bestmove/, 20000);
     return l.split(' ')[1];
   });
   return go;
@@ -29,10 +29,10 @@ function stockfish() {
 let small, fish;
 export const warmUp = elo => { if (elo >= FISH) fish ||= stockfish(); };
 /** Best move for the side to move, as from-to (e7e5). Also says which engine really played. */
-export async function engineMove(chess, elo) {
-  const h = chess.history({ verbose: true });
-  if (elo >= FISH) try { fish ||= stockfish(); return { move: await fish(h.map(m => m.lan), elo), by: 'stockfish' }; } catch (e) { console.warn(e); fish = null; }
-  small ||= smallEngine(); return { move: await small(chess.fen(), h.map(m => m.before), elo >= FISH ? { depth: 4, ms: 900, noise: 10 } : { ...levelFor(elo), ms: 400 }), by: 'small' };
+export async function engineMove(chess, elo, left = Infinity) { // left = seconds on its clock
+  const ms = Math.max(60, left * 40), h = chess.history({ verbose: true });
+  if (elo >= FISH) try { fish ||= stockfish(); return { move: await fish(h.map(m => m.lan), elo, ms), by: 'stockfish' }; } catch (e) { console.warn(e); fish = null; }
+  small ||= smallEngine(); return { move: await small(chess.fen(), h.map(m => m.before), elo >= FISH ? { depth: 4, ms: Math.min(ms, 900), noise: 10 } : { ...levelFor(elo), ms: Math.min(ms, 400) }), by: 'small' };
 }
 /** The quest guide: the best move when some moves are liked more (see guide() in story.js). */
 export const guideMove = (chess, like) => { small ||= smallEngine(); return small(chess.fen(), chess.history({ verbose: true }).map(m => m.before), { depth: 4, ms: 420, like }); };
