@@ -145,7 +145,7 @@ export async function createWorld(canvas) {
   function place(t, dt) {
     glide(dt); shake *= Math.exp(-dt * 9);
     mix += (want - mix) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - mix) < .001) mix = want;
-    const a = duel ? views.side : near ? views.face : views.seat, b = views.top, k = smooth(mix), e = now ? 1 - Math.exp(-dt * 7) : 1, sway = calm ? 0 : (1 - k) * .012;
+    const a = duel ? views.side : near ? views.face : views.seat, b = views.top, k = smooth(mix), e = now ? 1 - Math.exp(-dt * 7) : 1, sway = calm || !api.sways ? 0 : (1 - k) * .012;
     now ||= { look: V(0, 0, 0), yaw: 0, pitch: 0, d: 0, ox: 0, oy: 0 };
     for (const n of KEYS) now[n] += (lerp(a[n], b[n], k) - now[n]) * e; now.look.lerp(a.look.clone().lerp(b.look, k), e);
     const f = 1 - Math.exp(-dt * (orbit.held ? 26 : 7)); for (const n in goal) orbit[n] += (goal[n] - orbit[n]) * f;
@@ -163,5 +163,6 @@ export async function createWorld(canvas) {
   const toScreen = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H }; };
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(V(0, 1, 0), 0);
   const toBoard = (x, y) => { ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), cam); return ray.ray.intersectPlane(plane, V(0, 0, 0)); };
-  return { whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, draw: (moving = true) => { if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
+  const api = { sways: true, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, draw: (moving = true) => { if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
+  return api;
 }

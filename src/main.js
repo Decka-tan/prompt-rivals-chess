@@ -65,6 +65,7 @@ const wait = s => tween(s, () => {});
 const bump = x => 4 * x * (1 - x);
 const gags = createCaptures(world, marks, tween, play);
 // the taken pieces live on beside the board. How each one died, for when somebody asks
+const WAY = { uppercut: 'sky', jungkat: 'sky', per: 'sky', balon: 'sky', pancing: 'sky', capit: 'sky', roket: 'rocket', ufo: 'ufo', portal: 'portal', lubang: 'door', jebakan: 'door', bor: 'door', nancep: 'door', hantu: 'ghost', kado: 'gift', sulap: 'hat', magnet: 'shot' }; // how he comes back fits how he left
 const CAUSE = { senggol: 'kesenggol', pantul: 'mantul', baling: 'dibaling', injek: 'keinjek', uppercut: 'kena uppercut', tepuk: 'ditepuk', bowling: 'bola bowling', nancep: 'nancep', sabun: 'kepleset sabun', bor: 'dibor', pingsan: 'pingsan', golf: 'dipukul golf', jungkat: 'jungkat-jungkit', domino: 'ketimpa domino', sundul: 'disundul', banting: 'dibanting', tiup: 'ditiup doang', teriak: 'diteriakin', makan: 'dimakan beneran', landasan: 'ketiban besi', palu: 'kena palu', tinju: 'ditinju', bom: 'bom', petir: 'kesamber petir', es: 'beku', ufo: 'diculik UFO', roket: 'naik roket', kembung: 'kembung', balon: 'kebawa balon', gelembung: 'kejebak gelembung', lubang: 'jatoh ke lubang', per: 'kena per', pisang: 'pisang', pancing: 'kepancing', capit: 'mesin capit', magnet: 'ketarik magnet', tornado: 'tornado', portal: 'salah masuk portal', parasut: 'terjun', petasan: 'petasan', pecah: 'pecah', leleh: 'meleleh', hantu: 'ketemu hantu', koin: 'jadi koin', kabur: 'kabur, ketangkep', nyerah: 'nyerah', sapu: 'disapu', jebakan: 'kena jebakan', kado: 'dikadoin', sulap: 'disulap' };
 const life = createLife(world, set, gags, play), taken = () => chess.history({ verbose: true }).filter(m => m.captured).map(m => ({ type: m.captured, color: m.color === 'w' ? 'b' : 'w' }));
 
@@ -114,9 +115,9 @@ async function animate(m) {
     if (!knight) await tween(dur * .8, x => { p.root.position.lerpVectors(from, S, smooth(x)); p.hop = jump * bump(x); });
   } else { await tween(dur, x => { p.root.position.lerpVectors(from, to, smooth(x)); p.hop = jump * bump(x) * (dist > 1.2 || knight ? 1 : .8); p.lean.copy(dir).multiplyScalar(.2 * bump(x)); }); play('move'); }
   if (vic) {
-    const A = { p: p.root.position.clone().setY(0), y: held ? held.up : 0 }, c = { a: p, v: vic, P, S, d, A, rest: A.y, move(at, y) { A.p.copy(at).setY(0); A.y = y; if (held) held.put(A.p, y); else { p.root.position.x = at.x; p.root.position.z = at.z; p.hop = y; } },
+    const A = { p: p.root.position.clone().setY(0), y: held ? held.up : 0 }, c = { a: p, v: vic, P, S, d, A, goal: life.goal(vic.color), flung: false, fling(o) { c.flung = true; life.fling(vic, { goal: c.goal, cause: CAUSE[c.id], ...o }); }, rest: A.y, move(at, y) { A.p.copy(at).setY(0); A.y = y; if (held) held.put(A.p, y); else { p.root.position.x = at.x; p.root.position.z = at.z; p.hop = y; } },
       async loose() { if (!held) return; held = null; hand.free(); const y = A.y; c.rest = knight ? y : 0; await tween(.1, x => c.move(A.p, y + (c.rest - y) * x)); } };
-    const how = await gags.play(c); set.drop(vic); life.arrive(vic.type, vic.color, { cause: CAUSE[how], delay: hand && m.captured !== 'q' ? 2.5 : .35 }); const a = A.p.clone(), y = A.y, far = a.distanceTo(to) > 1.3; if (far) play('whoosh');
+    const how = await gags.play(c); set.drop(vic); if (!c.flung) life.arrive(vic.type, vic.color, { cause: CAUSE[how], way: WAY[how] || ['grave', 'angel', 'ghost'][Math.random() * 3 | 0], delay: WAY[how] === 'sky' ? .9 : hand && m.captured !== 'q' ? 1.6 : .35 }); const a = A.p.clone(), y = A.y, far = a.distanceTo(to) > 1.3; if (far) play('whoosh');
     await tween(far ? .24 : .15, x => c.move(a.clone().lerp(to, smooth(x)), y * (1 - x * x) + (far ? .9 : .12) * bump(x))); play('move'); if (held) hand.free(); p.hop = 0;
   }
   if (m.promotion) { const n = set.make(m.promotion, m.color, m.to); set.drop(p); marks.poof(to); n.squash = .7; await tween(.4, x => { n.squash = .7 * (1 - x) - .18 * bump(x); n.hop = .5 * bump(x); }); settle(n, m.to); }
@@ -358,8 +359,9 @@ $('look').onclick = () => { cardAway(); life.endFinale(); world.home(); }; $('ch
 const wide = matchMedia('(min-width:900px) and (min-height:560px) and (min-aspect-ratio:11/10)');
 function screen(name) { setMusic(name === 'play' ? game?.quest === 'boss' ? .3 : .2 : .5, .8); document.body.dataset.screen = name; $('title').hidden = name !== 'title'; $('intro').hidden = name !== 'pick'; $('bar').hidden = name !== 'play'; $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; measure(); }
 function measure() { // the free area for the board on this screen
-  const name = document.body.dataset.screen, s = world.safe, low = innerHeight < 520, W = innerWidth, H = innerHeight; s.left = s.right = 0;
-  if (wide.matches) { s.top = name === 'play' ? 84 : 40; s.bottom = 36; if (name === 'play') s.right = 376; else if (name === 'title') s.left = Math.min(620, W * .42); else { s.left = $('side').getBoundingClientRect().right; s.top = 24; s.bottom = $('foes').hidden ? 36 : $('foes').offsetHeight + 40; } }
+  const name = document.body.dataset.screen, s = world.safe, low = innerHeight < 520, W = innerWidth, H = innerHeight; s.left = s.right = 0; world.sways = name === 'title';
+  if (wide.matches) { s.top = name === 'play' ? 84 : 40; s.bottom = 36; if (name === 'play') s.left = s.right = Math.max(150, W * .13); // the board stays in the middle of the screen, the cards lie over the edge of the table
+     else if (name === 'title') s.left = Math.min(620, W * .42); else { s.left = $('side').getBoundingClientRect().right; s.top = 24; s.bottom = $('foes').hidden ? 36 : $('foes').offsetHeight + 40; } }
   else { s.top = low ? 8 : name === 'title' ? $('title').firstElementChild.getBoundingClientRect().bottom + 6 : 66; const card = name === 'pick' ? $('intro').offsetHeight - 26 : name === 'title' ? H - ($('title').querySelector('button:not([hidden])').getBoundingClientRect().top) + 14 : 0; if (low && name !== 'play') s.left = W * .5; s.bottom = low ? name === 'play' ? 64 : 14 : name === 'play' ? Math.max(112, $('bar').offsetHeight + 14) : Math.max(112, Math.min(card, H * .68)); }
   if (!wide.matches && !low && !$('end').hidden) { s.top = $('end').firstElementChild.getBoundingClientRect().height + 34; s.bottom = $('rematch').offsetHeight + 132; }
   world.layout(); life.place();
@@ -503,7 +505,7 @@ function tick(raw, draw = true) {
   if (document.body.dataset.screen === 'title' && !toured && !calm) { const w = wide.matches; world.goal.yaw = Math.sin(clock * .22) * (w ? .5 : .28); world.goal.pitch = -.2; world.goal.zoom = w ? .94 : 1.08; }
   if (ended && life.party && !toured && !calm) { world.goal.yaw = .2 * Math.sin(clock * .5); world.goal.zoom = 1.04; }
   // two mascots turn a little to the one who watches
-  if (!calm) parade(dt); tease(dt); const two = started && duel(); mascot.update(clock, dt, focus || (two ? V(5.5, 1.5, -1) : V(0, 0, 3))); seats.w?.update(clock + 2.3, dt, focus || V(5.5, 1.5, 1)); life.update(clock, dt, focus); set.update(clock, dt, focus); marks.update(clock, dt); gags.update(dt);
+  if (!calm) parade(dt); tease(dt); const two = started && duel(); mascot.update(clock, dt, focus || (two ? V(5.5, 1.5, -1) : V(0, 0, 3))); seats.w?.update(clock + 2.3, dt, focus || V(5.5, 1.5, 1)); life.update(clock, dt, focus); set.update(clock, dt, focus); marks.update(clock, dt, s => HEIGHT[pieceAt(s)?.type]); gags.update(dt);
   world.place(clock, dt); if (draw) world.draw(runs.size > 0 || life.moving || !!drag || !!picked);
 }
 let drawn = false;
@@ -515,7 +517,7 @@ if (import.meta.env.DEV) window.__test = { musicNow,
   stage(past) { reset(); chess.reset(); for (const m of past.split(' ').filter(Boolean)) chess.move(m); sync(); paint(); }, commit,
   planOf(m) { const v = chess.moves({ verbose: true }).find(v => v.san === m), y = HEIGHT[v.piece] - .24; return mascot.plan(squarePos(v.from).setY(y), squarePos(v.to).setY(y)); },
   boardOk: () => { const w = chess.board().flat().filter(Boolean).map(p => p.color + p.type + p.square).sort().join(), h = set.pieces.map(p => p.color + p.type + p.sq).sort().join(); return w === h && set.pieces.every(p => p.root.position.distanceTo(squarePos(p.sq)) < .02); },
-  chess, world, set, seats, career, get game() { return game; }, get lobby() { return lobby; }, get mascot() { return mascot; }, get room() { return room; }, squarePos, pieceAt,
+  pick, chess, world, set, seats, career, get game() { return game; }, get lobby() { return lobby; }, get mascot() { return mascot; }, get room() { return room; }, squarePos, pieceAt,
   async step(sec, draw = true) { manual = true; for (let i = 0, n = Math.round(sec * 60); i < n; i++) { tick(1 / 60, draw && i === n - 1); for (let k = 0; k < 6; k++) await null; } },
   state: () => ({ started, busy, ended, picked, dpr: world.dpr, status: $('status').textContent, info: world.picture.draw.info, quality: world.picture.quality, game: { ...game }, sides, thinking }),
 };

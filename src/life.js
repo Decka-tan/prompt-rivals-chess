@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { V, clamp, lerp, smooth, calm } from './world.js';
 import { HEIGHT } from './pieces.js';
 import { d as word } from './lang.js';
+import { ACTS, createActs } from './acts.js';
+import { createProps } from './props.js';
 
 const TAU = Math.PI * 2, TOP = -.45, rand = (a, b) => a + Math.random() * (b - a), one = l => l[Math.random() * l.length | 0], bump = x => 4 * x * (1 - x), out = x => 1 - (1 - x) ** 3, inn = x => x * x, UP = V(0, 1, 0);
 export const SAY = {
@@ -18,17 +20,18 @@ export const CHAT = [['kapan balik?', 'gak balik'], ['enak ya di sini', 'gak ada
 export function createLife(world, set, gags, play) {
   const { B, cyl, ball, tor, mt, lit, clear, box, curve } = gags.kit, souls = [], runs = new Set(), CENTRE = V(0, 0, 0); let clock = 0, nextIdle = 1, bag = [], watching = null, slow = 0;
 
+  const stages = c => [...new Set(souls.filter(s => s.color === c && s.job?.stage).map(s => s.job.stage))];
   // ---------- where they live. Wide screens: both sides of the board. Narrow ones: the strip of table in front of it
   let zone = null, narrow = false;
   function place() {
     if (zone && document.body.dataset.screen !== 'play') return; const s = world.safe, free = (innerWidth - s.left - s.right) / (innerHeight - s.top - s.bottom); narrow = free < 1.12; const X = Math.min(7.7, 5.35 + (free - .82) * 4.6); // from the shape of the free area, never from a camera that still moves
-    const old = zone?.narrow; zone = narrow ? { narrow, k: .62, gap: .5, w: [-4.5, -.45, 5.35, 6.55], b: [.45, 4.5, 5.35, 6.55] } : { narrow, k: .98, gap: .8, w: [-X, -5.35, -3.8, 3.7], b: [5.35, X, -3.8, 3.7] };
+    const old = zone?.narrow; zone = narrow ? { narrow, k: .62, gap: .5, w: [-4.5, -.45, 5.35, 6.55], b: [.45, 4.5, 5.35, 6.55] } : { narrow, k: .98, gap: .8, w: [-X, -5.35, -3.8, 3.7], b: [5.35, innerWidth < 1500 ? Math.min(X, 7.15) : X, -3.8, 2.1] }; // the list of moves stands in front on the right
     if (old !== undefined && old !== narrow) for (const s of souls) { stop(s); if (!s.gone) { s.p.root.position.copy(spot(s.color)); rest(s); } }
   }
   const scale = c => zone.k * clamp(1.14 - souls.filter(s => s.color === c).length * .018, .84, 1), alive = c => souls.filter(s => s.color === c && !s.gone), here = c => alive(c).filter(s => s.in);
   const keepIn = (p, c) => { const [a, b, d, e] = zone[c]; p.z = clamp(p.z, d, e); const m = narrow ? 0 : Math.max(0, p.z) * .2; p.x = clamp(p.x, a + (c === 'w' ? m : 0), b - (c === 'b' ? m : 0)); return p; }; // near the player the picture is narrower
   function spot(c, near = null, r = 9) { // the emptiest of some random places
-    let best, bd = -1; const [a, b, d, e] = zone[c]; for (let i = 0; i < 26; i++) { const p = keepIn(V(rand(a, b), 0, rand(d, e)), c); if (near) p.lerp(near, clamp(1 - r / p.distanceTo(near))); const m = Math.min(3, ...alive(c).filter(s => s.placed).map(s => Math.hypot(p.x - (s.goal || s.p.root.position).x, p.z - (s.goal || s.p.root.position).z))); if (m > bd) { bd = m; best = p; } } return best;
+    let best, bd = -1; const [a, b, d, e] = zone[c]; for (let i = 0; i < 26; i++) { const p = keepIn(V(rand(a, b), 0, rand(d, e)), c); if (near) p.lerp(near, clamp(1 - r / p.distanceTo(near))); const m = Math.min(3, ...stages(c).map(q => Math.hypot(p.x - q.c.x, p.z - q.c.z) - q.r), ...alive(c).filter(s => s.placed).map(s => Math.hypot(p.x - (s.goal || s.p.root.position).x, p.z - (s.goal || s.p.root.position).z))); if (m > bd) { bd = m; best = p; } } return best;
   }
 
   // ---------- jobs: one script moves one or more pieces. A job that is stopped never comes back
@@ -40,6 +43,7 @@ export function createLife(world, set, gags, play) {
   const rest = s => { Object.assign(s.p, { hop: TOP, squash: 0, fear: 0, spin: 0, fat: 1, size: scale(s.color) }); s.p.lean.set(0, 0, 0); s.p.tum.set(0, 0, 0); };
   const shed = {}; const take = (j, name) => { const free = (shed[name] ||= []).find(g => !g.userData.busy) || (() => { const g = OWN[name] ? new THREE.Group() : gags.build(name); if (OWN[name]) { OWN[name](g); world.scene.add(g); } shed[name].push(g); return g; })(); free.userData.busy = free.visible = true; free.position.set(0, 0, 0); free.rotation.set(0, 0, 0); free.scale.setScalar(1); j.props.push(free); return free; };
   const OWN = {
+    ...createProps(gags.kit),
     wings: g => { const m = mt('#ffffff', .5, { side: THREE.DoubleSide, emissive: '#fff2cc', emissiveIntensity: .25 }); g.userData.w = [-1, 1].map(s => { const h = new THREE.Group(); g.add(h); for (let i = 0; i < 4; i++) { const f = B(h, ball(.2), m, s * (.24 + i * .13), .12 - i * .07, 0, 0, 0, s * (.5 - i * .32)); f.scale.set(1.5 - i * .1, .5, .22); } return h; }); },
     halo: g => { B(g, tor(.2, .032), lit('#ffe27a', 2), 0, 0, 0, Math.PI / 2); },
     ray: g => { B(g, new THREE.ConeGeometry(.95, 9, 40, 1, true).translate(0, 4.5, 0), lit('#fff0bd', 1, { transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide })); },
@@ -86,12 +90,46 @@ export function createLife(world, set, gags, play) {
     async portal(j, s, P) { const g = take(j, 'portal'); g.position.copy(P).setY(TOP).add(V(0, 0, -.5)); play('portal'); await tween(j, .35, x => g.scale.setScalar(.9 * out(x) + .001)); s.show(); face(s, P.clone().add(V(0, 0, 4))); await tween(j, .7, x => { put(s, V(P.x, 0, P.z - .5 + .5 * out(x)), .35 * bump(x)); s.p.size = s.k * out(x) + .001; s.p.spin = (1 - x) * TAU; }); await land(j, s); await tween(j, .3, x => g.scale.setScalar(.9 * (1 - x) + .001)); },
     async door(j, s, P) { const g = take(j, 'door'); g.position.copy(P).setY(TOP); g.scale.setScalar(.95); play('click'); await tween(j, .22, x => g.userData.d.forEach((d, i) => { d.rotation.z = (i ? -1 : 1) * 1.9 * out(x); })); s.show(); play('boing'); await tween(j, .62, x => { put(s, P, lerp(-1.6, 0, clamp(x * 2.2)) + 1.7 * bump(clamp((x - .1) / .9))); s.p.spin = x * TAU; s.p.squash = -.15 * bump(x); if (x > .55) g.userData.d.forEach((d, i) => { d.rotation.z = (i ? -1 : 1) * 1.9 * (1 - (x - .55) / .45); }); }); await land(j, s); await tween(j, .15, x => g.scale.setScalar(.95 * (1 - x) + .001)); },
     async ghost(j, s, P) { const g = take(j, 'ghost'), n = V(P.x * .45, 0, P.z * .5 - 1); play('magic'); await tween(j, 1.5, x => { g.position.lerpVectors(n, P, smooth(x)).setY(TOP + 1.1 * (1 - x) + .5 * bump(x) + .12 * Math.sin(x * 14)); g.position.x += .3 * Math.sin(x * 9) * (1 - x); g.scale.setScalar(.8 * smooth(x * 4) + .001); g.rotation.y = .5 * Math.sin(x * 6); }); s.show(); put(s, P, 0); play('pop'); await tween(j, .4, x => { g.scale.setScalar(.8 * (1 - x) + .001); g.position.y = TOP + 1.4 * x; s.p.size = s.k * out(x) + .001; s.p.spin = (1 - x) * TAU; }); await land(j, s, .5); },
-    async shot(j, s, P) { const n = P.clone().add(V(Math.sign(P.x) * 8, 0, 2)); await wait(j, .1); play('bang'); s.show(); s.p.fear = 1; await tween(j, .8, x => { put(s, n.clone().lerp(P, x), 4.5 * bump(x) + 1.2 * (1 - x)); s.p.tum.x = Math.PI * 5 * x; }); play('hit'); dust(P, 12); s.p.tum.x = Math.PI; const h = -tall(s) * .22; await tween(j, .3, x => put(s, P, h * (1 - .3 * bump(x)))); await tween(j, .8, x => { s.p.tum.z = .22 * Math.sin(x * 26); }); play('pop'); await tween(j, .42, x => { put(s, P, h * (1 - x) + .9 * bump(x)); s.p.tum.x = Math.PI * (1 + x); s.p.tum.z = 0; s.p.fear = 1 - x; }); s.p.tum.set(0, 0, 0); await land(j, s); },
+    async shot(j, s, P) { const n = P.clone().add(V(Math.sign(P.x) * 8, 0, 2)); await wait(j, .1); play('bang'); s.show(); s.p.fear = 1; await tween(j, .8, x => { put(s, n.clone().lerp(P, x), 4.5 * bump(x) + 1.2 * (1 - x)); s.p.tum.x = Math.PI * 5 * x; }); await stuck(j, s, P); },
     async bubble(j, s, P) { const g = take(j, 'bubble'); s.show(); play('rise'); const r = tall(s) * .62; await tween(j, 2.1, x => { put(s, V(P.x + .35 * Math.sin(x * 6) * (1 - x), 0, P.z), .25 + 4.6 * (1 - x)); g.position.copy(at(s)).setY(s.p.hop + tall(s) / 2); g.scale.setScalar(r * (1 + .05 * Math.sin(x * 30))); s.p.spin = .5 * Math.sin(x * 5); }); play('pop'); gags.wink(g.position.clone(), { to: 1.6, d: .3 }); g.visible = false; await tween(j, .16, x => put(s, P, .25 * (1 - inn(x)))); await land(j, s); },
     async gift(j, s, P) { const g = take(j, 'gift'), k = HEIGHT[s.type] * s.k * 1.05; g.scale.setScalar(k); play('fall'); await tween(j, .42, x => g.position.copy(P).setY(TOP + 6 * (1 - inn(x)))); play('hit'); dust(P); for (let i = 0; i < 2; i++) { await tween(j, .3, x => { g.rotation.z = .16 * Math.sin(x * 25) * (1 - x); g.position.y = TOP + .15 * bump(x); }); await wait(j, .14); } play('pop'); gags.burst(P.clone().setY(TOP + .5), 18, { colors: ['#ff4b6a', '#ffd23e', '#4d8bff', '#5ff5c6'], up: 5, wide: 2, size: .7, flat: 1, life: 1.1 }); g.visible = false; s.show(); await tween(j, .45, x => { put(s, P, .8 * bump(x)); s.p.size = s.k * clamp(x * 3) + .001; s.p.spin = x * TAU; }); await land(j, s); },
     async hat(j, s, P) { const g = take(j, 'hat'), k = HEIGHT[s.type] * s.k * 1.02; g.scale.set(k * .85, k, k * .85); await tween(j, .5, x => { g.position.copy(P).setY(TOP + 5 * (1 - out(x))); g.rotation.z = (1 - x) * TAU; }); play('knock'); await tween(j, .35, x => { g.rotation.y = x * TAU; g.scale.y = k * (1 - .25 * bump(x)); }); play('magic'); s.show(); put(s, P, 0); await tween(j, .55, x => { g.position.y = TOP + 5 * inn(x); g.rotation.z = x * 2; s.p.squash = .4 * (1 - out(x)); }); gags.wink(P.clone().setY(TOP + tall(s)), { to: 1.2 }); await jump(j, s, 1, .3); },
     async rocket(j, s, P) { const g = take(j, 'rocket'), f = g.userData.fire, m = 1.35; g.scale.setScalar(.9); s.show(); play('rocket'); await tween(j, 1.25, x => { const y = 6.5 * (1 - out(x)); g.position.copy(P).setY(TOP + y + .3); put(s, P, y + m); f.scale.y = 1 + .4 * Math.sin(x * 90); s.p.fear = 1 - x; if (Math.random() < .3) dust(V(P.x, 0, P.z), 1, ['#ffb14a', '#ffffff']); }); const Q = keepIn(P.clone().add(V(-.7 * Math.sign(P.x), 0, .4)), s.color); await tween(j, .4, x => put(s, P.clone().lerp(Q, x), m * (1 - x * x) + .4 * bump(x))); await land(j, s); play('rocket'); await tween(j, .7, x => { g.position.y = TOP + .3 + 9 * inn(x); f.scale.y = 1.6; }); },
   };
+  COME.sky = async (j, s, P) => { play('fall'); s.show(); s.p.fear = 1; s.p.tum.x = Math.PI; const r = rand(-.25, .25); await tween(j, .6, x => { put(s, V(P.x + r * 4 * (1 - x), 0, P.z), 12 * (1 - inn(x))); s.p.tum.z = r * (1 - x) + .1 * Math.sin(x * 30); }); await stuck(j, s, P); };
+  /** Head first in the table: legs wave, then he pulls himself out. */
+  async function stuck(j, s, P) {
+    play('hit'); world.kick(.35); dust(P, 12); shake(s); const h = -tall(s) * .24; s.p.tum.set(Math.PI, 0, 0); await tween(j, .34, x => { put(s, P, h - .12 * bump(x) * (1 - x)); s.p.tum.z = .3 * Math.sin(x * 22) * (1 - x) ** 2; }); await wait(j, rand(.35, .8));
+    for (const n of [0, 1]) { play('knock'); await tween(j, .34, x => { s.p.tum.z = (n ? -.2 : .24) * bump(x); put(s, P, h + .1 * bump(x)); }); await wait(j, .12); }
+    play('pop'); dust(P, 8); await tween(j, .5, x => { const y = clamp((x - .1) / .9); put(s, P, h * (1 - Math.min(1, y * 3)) + 1.1 * zone.k * bump(y)); s.p.tum.x = Math.PI * (1 + smooth(clamp(y * 1.15))); s.p.fear = 1 - x; }); s.p.tum.set(0, 0, 0); await land(j, s); await shiver(j, s);
+  }
+  const shiver = (j, s) => tween(j, .5, x => { s.p.spin = .32 * Math.sin(x * 34) * (1 - x) ** 1.5; }); // shakes the dust off
+  /** Whoever stands close to a crash jumps. */
+  function shake(s) { let n = 0; for (const o of here(s.color)) { const d = flat(o).distanceTo(flat(s)); if (o !== s && d < 1.7 * zone.k && !o.job?.big) react([o], async (j, o) => { face(o, flat(s)); o.p.fear = 1; if (!n++) say(o, 'scared', 1.4); await wait(j, d * .05); await jump(j, o, 1, .45, .34); await tween(j, .3, x => { o.p.fear = 1 - x; }); }); } }
+  /** Thrown off the board: the same piece goes on where the capture left it, flies to `goal`, lands, bounces, rolls and gets up. end: tumble | stuck | chute | run */
+  function fling(v, { goal, cause, up = 2, turns = 1, hops = [.65, .22], spin = 0, end: how = 'tumble', g = 21, sound = 'move', flag } = {}) {
+    const s = make(v.type, v.color, cause), p = s.p, Q = goal || spot(s.color), A = v.root.position.clone().setY(0), y0 = v.hop - TOP, k0 = v.size, d = Q.clone().sub(A).setY(0), far = d.length() || 1; d.divideScalar(far); s.goal = Q;
+    s.show(); at(s).copy(v.root.position); Object.assign(p, { hop: v.hop, spin: v.spin, fear: 1, size: k0 }); p.tum.copy(v.tum); p.body.rotation.y = v.body.rotation.y; v.root.visible = false;
+    const ax = Math.abs(d.x) > .45 ? 'z' : 'x', dir = ax === 'z' ? -Math.sign(d.x) : Math.sign(d.z), low = () => -(HEIGHT[s.type] / 2 - .34) * p.size;
+    start([s], async j => {
+      if (how === 'run') { // away over everybody's heads, in big jumps
+        const n = Math.max(2, Math.round(far / 2.4)), f = flag && take(j, 'flag'); p.look = Q.clone().addScaledVector(d, 4); for (let i = 0; i < n; i++) { play(i ? 'move' : 'run'); const y1 = i ? (A.clone().addScaledVector(d, far * i / n).x > -4.7 && Math.abs(A.x + d.x * far * i / n) < 4.7 && Math.abs(A.z + d.z * far * i / n) < 4.7 ? -TOP : 0) : y0, e = (i + 1) / n, B = A.clone().addScaledVector(d, far * e), y2 = Math.abs(B.x) < 4.7 && Math.abs(B.z) < 4.7 ? -TOP : 0; await tween(j, .4, x => { put(s, A.clone().addScaledVector(d, far * (i + x) / n), lerp(y1, y2, x) + (y2 ? 2.1 : 1.6) * bump(x)); p.squash = x < .14 ? .25 * (1 - x / .14) : -.16 * bump(x); p.lean.copy(d).multiplyScalar(.34 - .3 * x); p.size = lerp(k0, s.k, (i + x) / n); if (f) { f.position.copy(at(s)).add(V(.32 * s.k, 0, .1)).setY(p.hop + tall(s) * .3); f.rotation.z = -.5 * d.x + .2 * Math.sin(x * 12); f.scale.setScalar(p.size); } }); }
+        p.lean.set(0, 0, 0); await land(j, s); face(s, CENTRE); await tween(j, 1.3, x => { p.squash = .09 + .07 * Math.sin(x * 26); p.fear = 1 - x; if (f) f.scale.setScalar(s.k * (1 - inn(x)) + .001); }); return;
+      }
+      if (how === 'chute') { // up, the parachute opens with a jerk, then a slow swinging way down
+        const H = y0 + up, a0 = p.tum.z; await tween(j, .5, x => { put(s, A.clone().addScaledVector(d, far * .22 * x), lerp(y0, H, out(x))); p.tum.z = lerp(a0, dir * TAU, smooth(x)); }); p.tum.set(0, 0, 0); const c = take(j, 'chute'), B = flat(s); play('blow'); c.scale.setScalar(.001);
+        await tween(j, 1.9, x => { const w = Math.sin(x * 11) * (1 - x), q = smooth(x); p.size = lerp(k0, s.k, x); put(s, B.clone().lerp(Q, q).add(V(.35 * w, 0, 0)), H * (1 - x ** 1.25) + .35 * bump(clamp(x * 4))); p.lean.set(-.42 * w, 0, 0); p.fear = 1 - smooth(x * 2); c.position.copy(at(s)).setY(p.hop + tall(s) * .8); c.rotation.z = .42 * w; c.scale.setScalar(.95 * p.size * out(clamp(x * 7)) + .001); }); p.lean.set(0, 0, 0); await land(j, s); await tween(j, .4, x => { c.position.y = TOP + tall(s) * .8 * (1 - x) + .15; c.position.x = at(s).x + d.x * .5 * x; c.scale.set(1 + .3 * x, .95 * (1 - x) + .001, 1 + .3 * x); }); return;
+      }
+      const roll = how === 'stuck' ? 0 : Math.min(1.5 * zone.k, far * .3), L = keepIn(Q.clone().addScaledVector(d, -roll), s.color), a0 = p.tum[ax], a1 = dir * (TAU * turns + (how === 'stuck' ? Math.PI : Math.PI / 2)), yaw = p.spin, vy = Math.sqrt(2 * g * up), y1 = how === 'stuck' ? 0 : low() * s.k / p.size, T = (vy + Math.sqrt(2 * g * Math.max(.01, up + y0 - y1))) / g;
+      await tween(j, T, x => { const t = x * T; put(s, A.clone().lerp(L, x), y0 + vy * t - g * t * t / 2); p.tum[ax] = lerp(a0, a1, x); p.spin = yaw * (1 - x); p.size = lerp(k0, s.k, x); });
+      if (how === 'stuck') { await stuck(j, s, L); return; }
+      play('hit'); world.kick(.25); dust(L, 9); shake(s); const share = hops.map(h => Math.sqrt(h)), sum = share.reduce((a, b) => a + b, 0) + .35; let from = L.clone(), ang = a1, gone = 0;
+      for (const [i, h] of hops.entries()) { const H = h * zone.k, t = 2 * Math.sqrt(2 * H / g), n = from.clone(), a = ang, b = a + (h > .3 ? dir * Math.PI : 0); gone += share[i] / sum; const e = L.clone().lerp(Q, gone); await tween(j, Math.max(.12, t), x => { put(s, n.clone().lerp(e, x), low() + H * bump(x)); p.tum[ax] = lerp(a, b, x); p.fat = 1 - .24 * Math.max(0, 1 - x * 5); }); play(sound); dust(e, 4); from = e; ang = b; }
+      await tween(j, .35 + spin * .22, x => { put(s, from.clone().lerp(Q, out(x)), low() + .03 * bump(clamp(x * 4))); p.fat = 1 - .16 * Math.max(0, 1 - x * 6); p.spin = dir * spin * TAU * out(x); }); p.spin %= TAU;
+      p.fear = 0; p.shut = true; const y = low(), n = TAU * Math.round(ang / TAU), back0 = ang, s0 = p.spin; for (let i = 0; i < 3; i++) { gags.wink(at(s).clone().add(V(rand(-.4, .4), 0, 0)).setY(TOP + .75 * zone.k), { to: .5 * zone.k, d: .4, color: '#ffd24a' }); await wait(j, rand(.12, .24)); } p.shut = false; await wait(j, .2);
+      await tween(j, .5, x => { p.tum[ax] = back0 + (n - back0) * .16 * Math.sin(x * Math.PI * 3) * x; }); play('pop'); await tween(j, .42, x => { const q = smooth(x), o = q + .12 * Math.sin(q * Math.PI) * q; p.tum[ax] = lerp(back0, n, o); p.spin = s0 * (1 - q); put(s, Q, lerp(y, 0, Math.min(1, x * 1.6)) + .4 * zone.k * bump(x)); }); p.tum.set(0, 0, 0); p.spin = 0; await land(j, s); await shiver(j, s);
+    }, true); s.fresh = true; return s;
+  }
   const nextWay = () => { if (!bag.length) bag = Object.keys(COME).sort(() => Math.random() - .5); return bag.pop(); };
 
   // ---------- who lives here
@@ -119,6 +157,7 @@ export function createLife(world, set, gags, play) {
   function react(list, fn) { for (const s of list) if (!s.gone && !s.job?.big) start([s], async j => { await fn(j, s); }, true); }
   function welcome(s) { // somebody new stands here
     s.fresh = false; const old = here(s.color).filter(o => o !== s && !o.job?.big), pawns = old.filter(o => o.type === 'p'), close = (o, r = .95) => keepIn(flat(s).add(V(o.p.root.position.x - at(s).x, 0, o.p.root.position.z - at(s).z).setLength(r * zone.k + .001)), s.color);
+    if (!old.length && here(s.color).length > 1) { start([s], async j => { face(s, stages(s.color)[0]?.c || CENTRE); say(s, 'hello', 1.7); await jump(j, s, 2, .35); await wait(j, .8); }); return; } // the others are busy with something
     if (!old.length) { start([s], async j => { for (const x of [-1, 1]) { face(s, V(at(s).x + x * 3, 0, at(s).z + 1)); await wait(j, .5); } say(s, 'alone', 2); await wait(j, 1.2); face(s, CENTRE); await wait(j, .8); }); return; }
     if (s.type !== 'p' && pawns.length) { // someone big: the pawns are scared first, then they cheer him up
       const c = pawns.reduce((v, o) => v.add(flat(o)), V(0, 0, 0)).divideScalar(pawns.length), safe = keepIn(c.add(c.clone().sub(flat(s)).setY(0).setLength(.9)), s.color); let ready = 0; const few = pawns.slice(0, 6), front = few[0];
@@ -192,7 +231,16 @@ export function createLife(world, set, gags, play) {
     const free = here(c).filter(s => !s.job && s.calm < clock); if (!free.length) return; const s = one(free), rest = free.filter(o => o !== s), busy = here(c).filter(s => s.job).length; if (!what && busy > 5) return;
     const k = what || one(MIX); if (['chase', 'dance', 'sleep'].includes(k) && lastly[c] === k && !what) return; if (IDLE[k](s, k === 'ride' ? rest.find(o => rideable(o) !== rideable(s) && (o.type === 'p' || 'rn'.includes(o.type))) : one(rest), free) !== false && s.job) lastly[c] = k; else if (!what) IDLE.walk(s);
   }
-  const lastly = {};
+  const lastly = {}; let still = false; // quiet: nothing starts by itself (tests)
+  // the scenes of acts.js: every scene once before any comes back, one at a time on each side. The others make room
+  const runAct = createActs({ take, tween, each, wait, walk, jump, face, land, dust, say, put, at, tall, play, gags, world, TOP, zone: () => zone }), deck = [], pause = { w: 0, b: 0 };
+  function scene(c, name) {
+    const free = here(c).filter(s => !s.job && !s.fresh).sort(() => Math.random() - .5); if (!free.length || stages(c).length) return false;
+    if (!name) { if (deck.length < 12) deck.unshift(...Object.keys(ACTS).filter(k => !deck.includes(k)).sort(() => Math.random() - .5)); let i = deck.length - 1; while (i >= 0 && ACTS[deck[i]][0] > free.length) i--; if (i < 0) return false; [name] = deck.splice(i, 1); }
+    const [least, most] = ACTS[name]; if (free.length < least) return false; const l = free.slice(0, Math.max(least, Math.min(most, free.length, 1 + (Math.random() * most | 0) + (most > 2)))), [a, b, d, e] = zone[c], r = 1.3 * zone.k;
+    let C, best = 1e9; for (let i = 0; i < 7; i++) { const p = narrow ? V(rand(a + r * .8, b - r * .8), 0, (d + e) / 2 - .05) : keepIn(V((a + b) / 2, 0, rand(d + 1.1, e - 1.3)), c), w = l.reduce((v, s) => v + flat(s).distanceTo(p), 0); if (w < best) { best = w; C = p; } }
+    const j = start(l, async j => { j.stage = { c: C, r, name }; for (const s of l) s.loose = true; await runAct(j, name, l, C, c); pause[c] = clock + rand(1.5, 4); }, true); return !!j;
+  }
 
   // ---------- every frame
   function update(t, dt, focus) {
@@ -201,17 +249,17 @@ export function createLife(world, set, gags, play) {
     const f = 1 - Math.exp(-dt * 10);
     for (const s of [...souls]) {
       if (s.fresh && s.in && !s.job) welcome(s);
-      const p = s.p; if (!s.job && s.in) { p.hop += (TOP - p.hop) * f; for (const k of ['squash', 'fear', 'spin']) p[k] += (0 - p[k]) * f; p.lean.multiplyScalar(1 - f); p.tum.multiplyScalar(1 - f); p.size += (scale(s.color) - p.size) * f; p.look = CENTRE; }
+      const p = s.p; if (!s.job && s.in) { p.hop += (TOP - p.hop) * f; for (const k of ['squash', 'fear', 'spin']) p[k] += (0 - p[k]) * f; p.fat += (1 - p.fat) * f; p.lean.multiplyScalar(1 - f); p.tum.multiplyScalar(1 - f); p.size += (scale(s.color) - p.size) * f; p.look = CENTRE; }
       if (s.halo) { s.haloFor -= dt; const k = s.in ? clamp(s.haloFor) : 1; s.halo.position.copy(at(s)).setY(p.hop + tall(s) + .2 + .03 * Math.sin(t * 3)); s.halo.scale.setScalar(k * zone.k + .001); if (s.in && s.haloFor < 0) { s.halo.visible = s.halo.userData.busy = false; s.halo = null; } }
     }
-    for (const c of ['w', 'b']) { const l = souls.filter(s => s.color === c && s.in && !s.gone && !s.loose); for (let i = 0; i < l.length; i++) { for (let k = i + 1; k < l.length; k++) { const a = at(l[i]), b = at(l[k]), dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01, w = zone.gap * .92 - d; if (w > 0) { const m = Math.min(w * .5, dt * 1.8); a.x -= dx / d * m; a.z -= dz / d * m; b.x += dx / d * m; b.z += dz / d * m; } } keepIn(at(l[i]), c); } }
-    if (!calm && !party && t > nextIdle) { nextIdle = t + rand(.7, 1.9); idle(Math.random() < .5 ? 'w' : 'b'); }
+    for (const c of ['w', 'b']) { const l = souls.filter(s => s.color === c && s.in && !s.gone && !s.loose); for (let i = 0; i < l.length; i++) { for (let k = i + 1; k < l.length; k++) { const a = at(l[i]), b = at(l[k]), dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01, w = zone.gap * .92 - d; if (w > 0) { const m = Math.min(w * .5, dt * 1.8); a.x -= dx / d * m; a.z -= dz / d * m; b.x += dx / d * m; b.z += dz / d * m; } } for (const q of stages(c)) { const a = at(l[i]), dx = a.x - q.c.x, dz = a.z - q.c.z, d = Math.hypot(dx, dz) || .01, w = q.r + .3 * zone.k - d; if (w > 0) { const m = Math.min(w, dt * 2.2), u = narrow ? 0 : 1; a.x += (narrow ? Math.sign(dx || 1) : dx / d) * m; a.z += (narrow ? 0 : Math.abs(dz) < .2 ? Math.sign(dz || 1) : dz / d) * m * u; } } keepIn(at(l[i]), c); } }
+    if (!calm && !party && !still && t > nextIdle) { nextIdle = t + rand(.7, 1.9); const c = Math.random() < .5 ? 'w' : 'b'; if (t < pause[c] || Math.random() < .3 || !scene(c)) idle(c); }
     // words: a fixed size on the screen
     if (bubbles.some(b => b.s)) { const h = (narrow ? 30 : 44) / Math.max(12, unit); for (const b of bubbles) if (b.s) { b.t += dt; const x = b.t, e = x < .16 ? out(x / .16) * 1.12 - .12 * x / .16 : clamp((b.dur - x) / .14); if (x > b.dur) { b.s = null; b.o.visible = false; continue; } b.o.visible = true; b.o.scale.set(h * b.a * e + .001, h * e + .001, 1); b.o.position.copy(at(b.s)).setY(b.s.p.hop + tall(b.s) + (b.s.halo ? .42 : .14) + (b.s.high || 0)); const x0 = world.toScreen(b.o.position).x, w = h * b.a * unit, lo = world.safe.left + 8 + w / 2, hi = innerWidth - world.safe.right - 8 - w / 2; b.o.center.x = .5 + clamp((x0 - clamp(x0, lo, hi)) / w, -.42, .42); }
       const live = bubbles.filter(b => b.s).sort((p, q) => p.t - q.t); live.forEach((b, i) => { b.up = 0; for (let n = 0; n < 3; n++) for (const o of live.slice(0, i)) { const p = world.toScreen(b.o.position), q = world.toScreen(o.o.position), H = h * unit * .82; if (Math.abs(p.x - q.x) < (b.a + o.a) * h * unit / 2 && Math.abs(p.y - q.y) < H) b.o.position.y += (H - (q.y - p.y)) / unit / Math.max(.45, Math.cos(.7)); } }); const a = world.toScreen(V(0, 0, 0)), b = world.toScreen(V(1, 0, 0)); unit = Math.hypot(a.x - b.x, a.y - b.y); }
   }
   /** A tap on somebody beside the board. */
-  function poke(x, y) { let best = null, bd = 30; for (const s of souls) if (s.in && !s.gone) { const a = world.toScreen(at(s).clone().setY(TOP + tall(s) / 2)), d = Math.hypot(a.x - x, a.y - y); if (d < bd) { bd = d; best = s; } } if (best && !best.job?.big) { start([best], async j => { face(best, world.cam.position); play('pop'); say(best, 'poke', 1.5); await jump(j, best, 1, .6, .42, 1); }, true); return true; } return false; }
+  function poke(x, y) { let best = null, bd = 30; for (const s of souls) if (s.in && !s.gone) { const a = world.toScreen(at(s).clone().setY(TOP + tall(s) / 2)), d = Math.hypot(a.x - x, a.y - y); if (d < bd) { bd = d; best = s; } } if (best?.job?.stage) { say(best, 'poke', 1.5); return true; } if (best && !best.job?.big) { start([best], async j => { face(best, world.cam.position); play('pop'); say(best, 'poke', 1.5); await jump(j, best, 1, .6, .42, 1); }, true); return true; } return false; }
   place();
-  return { finale, endFinale, get party() { return !!party; }, arrive, sync, event, update, place, poke, idle, souls, ways: Object.keys(COME), acts: Object.keys(IDLE), get moving() { return runs.size > 0; } };
+  return { finale, endFinale, get party() { return !!party; }, arrive, sync, event, update, place, poke, idle, scene, fling, goal: c => spot(c), quiet(on = true) { still = on; for (const s of souls) if (s.job && !s.fresh) stop(s); }, scenes: Object.keys(ACTS), casts: ACTS, souls, ways: Object.keys(COME), acts: Object.keys(IDLE), get moving() { return runs.size > 0; } };
 }
