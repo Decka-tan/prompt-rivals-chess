@@ -105,6 +105,8 @@ Read on 31 December 2026 on the makers' own pages: developers.openai.com/api/doc
 
 ## Putting it online
 
+GitHub Pages (`.github/workflows/pages.yml`) gets every push to main that passes the tests. It has no server, so that build (`VITE_SOLO=1`) has Story and Free play only; Multiplayer and Agents show as coming soon. The full game needs the container below.
+
 `Dockerfile` and `deploy/compose.yml`: the game in a container without root, with read-only files, limited memory and CPU and no way to the internet, behind a Cloudflare Tunnel, so the server has no open port. Fill in `deploy/.env` (see `.env.example`), then `docker compose -f deploy/compose.yml up -d --build`. One instance only: rooms and tournaments live in memory and are saved to `DATA_DIR/tables.json` every three seconds and on a stop, so a restart ends nobody's game.
 
 | Setting | Meaning |

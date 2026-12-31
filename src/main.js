@@ -360,8 +360,8 @@ canvas.addEventListener('pointerup', e => lift(e, false)); canvas.addEventListen
 canvas.addEventListener('wheel', e => { e.preventDefault(); tour(true); world.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160) * .0016)); }, { passive: false });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('keydown', e => {
-  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
-  if (d) { e.preventDefault(); const c = cursor || (mine === 'b' ? 'e7' : 'e2'), k = mine === 'b' ? -1 : 1; cursor = cursor ? 'abcdefgh'[clamp(c.charCodeAt(0) - 97 + d[0] * k, 0, 7)] + clamp(+c[1] + d[1] * k, 1, 8) : c; const p = pieceAt(cursor); say(`${cursor.toUpperCase()}${p ? ', ' + (isEn() ? `${p.color === 'w' ? 'white' : 'black'} ${d(NAME[p.type]).toLowerCase()}` : NAME[p.type] + (p.color === 'w' ? ' putih' : ' hitam')) : ''}`); paint(); }
+  const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (way) { e.preventDefault(); const c = cursor || (mine === 'b' ? 'e7' : 'e2'), k = mine === 'b' ? -1 : 1; cursor = cursor ? 'abcdefgh'[clamp(c.charCodeAt(0) - 97 + way[0] * k, 0, 7)] + clamp(+c[1] + way[1] * k, 1, 8) : c; const p = pieceAt(cursor); say(`${cursor.toUpperCase()}${p ? ', ' + (isEn() ? `${p.color === 'w' ? 'white' : 'black'} ${d(NAME[p.type]).toLowerCase()}` : NAME[p.type] + (p.color === 'w' ? ' putih' : ' hitam')) : ''}`); paint(); }
   else if ((e.key === 'Enter' || e.key === ' ') && cursor && myTurn()) { e.preventDefault(); if (picked && targets.some(m => m.to === cursor)) humanMove(picked, cursor); else if (pieceAt(cursor)?.color === mine) pick(cursor); }
   else if (e.key === 'Escape') unpick();
 });
@@ -421,6 +421,7 @@ function measure() { // the free area for the board on this screen
   if (!wide.matches && !low && !$('end').hidden) { s.top = $('end').firstElementChild.getBoundingClientRect().height + 34; s.bottom = $('rematch').offsetHeight + 132; }
   document.body.style.setProperty('--low', `${wide.matches ? 26 : s.bottom + 4}px`); world.layout(); life.place();
 }
+const SOLO = import.meta.env.VITE_SOLO === '1'; // built for a place without our server (GitHub Pages): only Story and Free play
 const going = () => !isOver() && chess.history().length > 0;
 const MODE = { story: ['Story', 'Story'], free: ['Bebas', 'Free play'], agents: ['Agents', 'Agents'] };
 function dressUp() { sides = sidesOf(); sit(opp().foe, duel() ? sides.w.foe : null); plate(); }
@@ -432,7 +433,7 @@ function title() { // the first screen, and where "Menu" leads; the game underne
   arena?.away(); reset(); leaveOnline(); started = false; trying++; sides = sidesOf(); if (dressed) sit(dressed); else sit(sides.b.foe, null, game.dress); world.setNear(false); sync(new Chess()); standing = 0; buildAll();
   const on = going(), at = career.boss ? ORDER.indexOf(career.boss) + 1 : 0; $('resume').hidden = !on; $('resume').lastElementChild.textContent = `${t(...MODE[game.mode])}, ${duel() ? `${sides.w.name} vs ${sides.b.name}` : `${t('lawan', 'against')} ${sides.b.name}`}, ${t('langkah', 'move')} ${Math.ceil((chess.history().length + 1) / 2)}`;
   $('start').firstElementChild.textContent = 'Story'; for (const b of document.querySelectorAll('#title button')) b.classList.toggle('hot', b.id === (on ? 'resume' : 'start')); $('start').lastElementChild.textContent = !at ? t('Sembilan AI udah tumbang semua', 'All nine are down') : `${t('Lawan', 'Face')} #${rankOf(career.boss)} ${LOOK[career.boss].name}${at > 1 ? '' : t(', naik sampai ChatGPT', ', climb up to ChatGPT')}`;
-  for (const k of ['start', 'startFree', 'startNet', 'startAi']) $(k).disabled = false; $('startNet').lastElementChild.textContent = arena?.code ? t(`Masuk lagi ke ${arena.code}`, `Back to ${arena.code}`) : t('Duel, cup, liga. Orang, agent, maskot', 'Duel, cup, league. People, agents, mascots'); screen('title'); paint();
+  for (const k of ['start', 'startFree', 'startNet', 'startAi']) $(k).disabled = SOLO && (k === 'startNet' || k === 'startAi'); if (SOLO) for (const k of ['startNet', 'startAi']) { $(k).classList.add('soon'); $(k).lastElementChild.textContent = t('Segera', 'Coming soon'); } else $('startNet').lastElementChild.textContent = arena?.code ? t(`Masuk lagi ke ${arena.code}`, `Back to ${arena.code}`) : t('Duel, cup, liga. Orang, agent, maskot', 'Duel, cup, league. People, agents, mascots'); screen('title'); paint();
 }
 for (const k of ['start', 'startFree', 'startAi']) $(k).onclick = e => { unlock(); menu(e.currentTarget.value); };
 $('startNet').onclick = () => { unlock(); play('pick'); arena.open(true); };
@@ -598,7 +599,7 @@ if (old && LOOK[old.foe] && ORDER.includes(old.foe) && ['story', 'free'].include
 const back = async id => { try { return id?.code && id.key ? await openRoom(id) : null; } catch { return null; } };
 [room, lobby] = await Promise.all([back(oldRooms?.room), back(oldRooms?.lobby)]);
 if (room?.state.ready) { const b = room.state.seats.b; game = { mode: 'agents', foe: b.foe || game.foe, tier: 1, elo: b.elo || 0, quest: null, dress: [0, 1, 2].includes(oldRooms.dress) ? oldRooms.dress : game.dress, banked: 0, time: 'off' }; replay(); } else room = null;
-keepRooms(); page(); hearing(); nameTimes(); title(); arena.start(); if (arena.code && document.body.dataset.screen === 'title') title();
+keepRooms(); page(); hearing(); nameTimes(); title(); if (!SOLO) arena.start(); if (arena.code && document.body.dataset.screen === 'title') title();
 // ---------- settings: the player sits at the table himself while he changes his avatar
 let before = null; // where he came from: { screen, face }
 const settings = createSettings({ el, t, play, picture: id => { const i = new Image(); person(id); portrait(id, true).then(u => { i.src = u; }); i.alt = ''; return i; }, backText: () => before?.screen === 'arena' ? t('Balik', 'Back') : 'Menu', back: () => leaveSettings(), get: () => ({ ...you, ...prefs, lang: isEn() ? 'en' : 'id' }), set(c) {
