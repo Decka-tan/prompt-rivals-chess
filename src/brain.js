@@ -49,7 +49,7 @@ export async function openRoom(seats) {
   const nap = ms => new Promise(r => setTimeout(r, ms));
   // keeps asking until ok(state) is true; a dropped connection is retried, a closed room is not
   async function until(ok, onTrouble) {
-    while (!ok(v)) { try { v = await post('wait', { ...id, seen: v.version }, stop.signal); onTrouble?.(false); } catch (e) { if (stop.signal.aborted) return null; if (e.status && e.status < 500) throw e; onTrouble?.(true); await nap(2000); } }
+    while (!ok(v)) { try { v = await post('wait', { ...id, seen: v.version }, stop.signal); onTrouble?.(false); } catch (e) { if (stop.signal.aborted) return null; if (e.status && e.status < 500 && e.status !== 429) throw e; onTrouble?.(true); await nap(e.status === 429 ? 15000 : 2000); } }
     return v;
   }
   return {

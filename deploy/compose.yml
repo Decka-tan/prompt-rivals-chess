@@ -1,0 +1,39 @@
+# The game behind a Cloudflare Tunnel. No port of the server is open: the tunnel calls out, visitors only ever meet Cloudflare.
+#   cp deploy/.env.example deploy/.env   (fill it in, never commit it)
+#   docker compose -f deploy/compose.yml up -d --build
+name: prompt-rivals
+services:
+  game:
+    build: ..
+    restart: unless-stopped
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?the exact host name, for example chess.example.com}
+      CLIENT_IP_HEADER: cf-connecting-ip
+      PROXY_IP: 172.30.77.3
+    volumes: [data:/data]
+    networks: { inside: { ipv4_address: 172.30.77.2 } }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 700m
+    memswap_limit: 700m
+    cpus: 1.5
+    pids_limit: 100
+    init: true
+    logging: &small { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+  tunnel:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:?a fixed version, not latest}
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment: { TUNNEL_TOKEN: "${TUNNEL_TOKEN:?from the Cloudflare dashboard}" }
+    networks: { inside: { ipv4_address: 172.30.77.3 }, outside: {} }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 50
+    logging: *small
+networks:
+  inside: { internal: true, ipam: { config: [{ subnet: 172.30.77.0/29 }] } } # the game itself cannot reach the internet
+  outside: {}
+volumes: { data: {} }

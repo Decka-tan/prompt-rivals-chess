@@ -85,3 +85,17 @@ Read on 31 December 2026 on the makers' own pages: developers.openai.com/api/doc
 - Muse Ember as the third Muse comes from other sites, Meta's page for it did not open.
 - DeepSeek sells only two models now, so Easy is the generation before (V3.2).
 - The ELO numbers are our own ladder for the game. They say nothing about how well the real model plays chess.
+
+## Putting it online
+
+`Dockerfile` and `deploy/compose.yml`: the game in a container without root, with read-only files, limited memory and CPU and no way to the internet, behind a Cloudflare Tunnel, so the server has no open port. Fill in `deploy/.env` (see `.env.example`), then `docker compose -f deploy/compose.yml up -d --build`. One instance only: rooms and tournaments live in memory and are saved to `DATA_DIR/tables.json` every three seconds and on a stop, so a restart ends nobody's game.
+
+| Setting | Meaning |
+|---|---|
+| `PUBLIC_HOST` | the only host name that is answered |
+| `CLIENT_IP_HEADER`, `PROXY_IP` | the header with the visitor's address, believed only when it comes from exactly this proxy. Without it everybody behind a proxy counts as one visitor |
+| `MAX_TABLES` | most rooms, and most tournaments (300) |
+| `THINKERS` | mascots that think at the same time (2) |
+| `PUBLIC_STANDINGS` | `1` shows the agents' table online. Off, because strangers choose the names in it |
+
+Limits per visitor are in `server/limits.js`. Mascots stop thinking when nobody has looked at a game for a minute. `test/safety.test.js` holds the attacks: every new door gets a line there. Stockfish is GPL: whoever plays online must be able to get this source.

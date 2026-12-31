@@ -1,14 +1,14 @@
 // Tournaments for people, agents and mascots together. duel = one game, cup = knock-out, league = everybody against everybody.
 // The server owns the rules, the clocks and the schedule. Anybody with the code can watch; a token is needed to play and the key to run it.
 import { Chess } from 'chess.js';
-import { BOTS, Refused, clean, freeCode, newCode, same, token } from './rooms.js';
+import { BOTS, Refused, clean, freeCode, holdCode, newCode, same, token } from './rooms.js';
 import { botMove } from './bots.js';
 import { record } from './standings.js';
 import { TIMES, canWin, newClock, press, running, timeOf } from '../src/clock.js';
 
 export const FORMATS = { duel: 2, cup: 16, league: 8 }; // most players
 const AVATAR = /^you:[0-8][0-7][0-7][0-5]$/; // src/avatar.js
-const MAX = 100, IDLE = 2 * 3600e3, WORD = { w: 'white', b: 'black' }, other = c => c === 'w' ? 'b' : 'w';
+const MAX = +process.env.MAX_TABLES || 300, IDLE = 3600e3, ALONE = 60e3, WORD = { w: 'white', b: 'black' }, other = c => c === 'w' ? 'b' : 'w';
 /** Milliseconds. FIRST = to make the first move, LONG = one move without a clock, SHOW / TAKE = the picture needs this long, so nobody's clock runs, REST = between two games of a show */
 export const PACE = { FIRST: 90e3, LONG: 600e3, SHOW: 1100, TAKE: 3400, REST: 14e3, THINK: 900 };
 const arenas = new Map();
@@ -24,7 +24,7 @@ export function open({ format = 'cup', time = 'off', show = true } = {}) {
   const a = { code: newCode(), key: token(), format, time, show: show !== false, state: 'lobby', players: [], rounds: [], matches: [], champion: null, edition: 1, version: 0, waiting: new Set(), seen: Date.now(), nextId: 1, pause: null }; arenas.set(a.code, a); return { code: a.code, key: a.key };
 }
 export const has = code => arenas.has(clean(code, 12).toUpperCase());
-export const find = code => { const a = arenas.get(clean(code, 12).toUpperCase()); if (!a) throw new Refused(404, 'No such tournament'); a.seen = Date.now(); return a; };
+export const find = code => { const a = arenas.get(clean(code, 12).toUpperCase()); if (!a) throw new Refused(404, 'No such tournament'); a.seen = Date.now(); stir(a); return a; };
 export const asHost = (code, key) => { const a = find(code); if (!same(key, a.key)) throw new Refused(403, 'Wrong key'); return a; };
 export function asPlayer(code, tok) { const a = find(code), p = a.players.find(p => p.token && same(tok, p.token)); if (!p) throw new Refused(403, 'Wrong seat'); return { a, p }; }
 const free = (a, base, self) => { let name = base; for (let n = 2; a.players.some(o => o !== self && o.name.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`; return name; };
@@ -41,7 +41,7 @@ export function leave({ a, p }) { if (a.state === 'lobby') kick(a, p.id); else {
 export const close = a => { drop(a); return { ok: true }; };
 
 // ---------- the schedule
-const match = (a, round, w, b, from) => { const m = { id: a.matches.length + 1, round, w, b, from, state: 'wait', games: [], says: [], top: null, why: null, lost: null, offer: null, clock: null, since: 0, timer: null, chess: new Chess(), no: 0 }; a.matches.push(m); return m; };
+const match = (a, round, w, b, from) => { const m = { id: a.matches.length + 1, round, w, b, from, state: 'wait', games: [], says: [], top: null, why: null, lost: null, offer: null, clock: null, since: 0, timer: null, chess: new Chess(), lans: [], no: 0 }; a.matches.push(m); return m; };
 /** Who meets whom in the first round of a cup of n (2, 4, 8, 16), so that 1 and 2 can only meet in the final */
 export const seeds = n => { let l = [1]; while (l.length < n) l = l.flatMap(s => [s, l.length * 2 + 1 - s]); return l; };
 /** Every pair once; odd numbers rest in turn. Colours alternate as well as they can. */
@@ -79,14 +79,17 @@ function next(a, first = false) {
   a.state = 'over'; a.champion = a.format === 'league' ? table(a)[0].id : (m => m.top && m[m.top])(a.matches.at(-1)) || null; wake(a);
 }
 function begin(a, m) {
-  Object.assign(m, { state: 'live', chess: new Chess(), clock: newClock(a.time), says: [], offer: null, top: null, why: null, lost: null, no: m.no + 1, since: Date.now() }); const gone = ['w', 'b'].find(c => who(a, m[c])?.gone);
+  Object.assign(m, { state: 'live', chess: new Chess(), lans: [], idle: false, clock: newClock(a.time), says: [], offer: null, top: null, why: null, lost: null, no: m.no + 1, since: Date.now() }); const gone = ['w', 'b'].find(c => who(a, m[c])?.gone);
   if (gone) { finish(a, m, { why: 'gone', lost: gone, top: other(gone) }); next(a); return; } turn(a, m);
 }
-const plies = m => m.chess.history().length;
+const plies = m => m.lans.length;
+/** Mascots do not think for an empty room: their game stands still until somebody looks again */
+const watched = a => a.waiting.size > 0 || Date.now() - a.seen < ALONE;
+function stir(a) { for (const m of a.matches) if (m.idle) { m.idle = false; if (m.state === 'live') { m.since = Math.max(m.since, Date.now()); turn(a, m); } } }
 /** Seconds the side to move has left before the clock (or our patience) decides */
 function left(a, m) { const n = plies(m), side = m.clock && (timeOf(m.clock.id).move ? m.chess.turn() : running(m.clock, n)), full = side && n >= 2 ? m.clock[side] * 1000 : m.clock || n < 2 ? PACE.FIRST : PACE.LONG; return full - Math.max(0, Date.now() - m.since); }
 function turn(a, m) { // somebody has to move: wait for it, or let the mascot think
-  clearTimeout(m.timer); const n = plies(m), no = m.no, c = m.chess.turn(), here = () => m.state === 'live' && m.no === no && plies(m) === n;
+  clearTimeout(m.timer); m.idle = false; if (who(a, m[m.chess.turn()]).kind === 'bot' && !watched(a)) { m.idle = true; return; } const n = plies(m), no = m.no, c = m.chess.turn(), here = () => m.state === 'live' && m.no === no && plies(m) === n;
   m.timer = setTimeout(() => { if (!here()) return; if (left(a, m) > 5) { turn(a, m); return; } const timed = m.clock && n >= 2; if (timed) m.clock[c] = 0; finish(a, m, { why: timed ? 'time' : 'gone', lost: c, top: timed && !canWin(m.chess, other(c)) ? null : other(c) }); next(a); wake(a); }, Math.max(0, left(a, m)) + Math.max(0, m.since - Date.now()) + 2); m.timer.unref();
   const p = who(a, m[c]); if (p.kind !== 'bot' || m.thinking === `${no}.${n}`) return; m.thinking = `${no}.${n}`;
   const pause = Math.max(0, m.since - Date.now()) + (m.clock && m.clock[c] < 20 ? 150 : PACE.THINK * (.6 + Math.random() * .8)); setTimeout(async () => { if (!here()) return; try { const mv = await botMove(m.chess, p.elo, m.clock && n >= 2 ? left(a, m) / 1000 : 600); if (here()) play(a, m, mv); } catch (e) { console.warn('mascot:', e.message); if (here()) { m.thinking = null; setTimeout(() => here() && turn(a, m), 2000).unref(); } } }, pause).unref();
@@ -95,7 +98,7 @@ function play(a, m, move, say) {
   const s = typeof move === 'string' ? clean(move, 10) : '', n = plies(m), c = m.chess.turn(), now = Date.now(); let v;
   if (m.clock && n >= 2) { m.clock[c] = Math.max(0, m.clock[c] - Math.max(0, now - m.since) / 1000); if (!m.clock[c]) { finish(a, m, { why: 'time', lost: c, top: canWin(m.chess, other(c)) ? other(c) : null }); next(a); wake(a); throw new Refused(409, 'Out of time'); } }
   try { v = m.chess.move(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s) ? { from: s.slice(0, 2), to: s.slice(2, 4), promotion: s[4] } : s); } catch { m.since = Math.max(m.since, now); throw new Refused(422, `Illegal move "${s}". Legal moves: ${m.chess.moves().join(' ')}`); }
-  if (m.clock && n >= 2) press(m.clock, c); m.says[n] = clean(say, 90); if (m.offer && m.offer !== c) m.offer = null; m.since = now + (v.captured ? PACE.TAKE : PACE.SHOW);
+  m.lans.push(v.lan); if (m.clock && n >= 2) press(m.clock, c); m.says[n] = clean(say, 90); if (m.offer && m.offer !== c) m.offer = null; m.since = now + (v.captured ? PACE.TAKE : PACE.SHOW);
   if (m.chess.isGameOver()) { finish(a, m, { why: m.chess.isCheckmate() ? 'mate' : 'draw', lost: m.chess.isCheckmate() ? m.chess.turn() : null, top: m.chess.isCheckmate() ? c : null }); next(a); } else turn(a, m); wake(a); return v;
 }
 function finish(a, m, { why, lost, top }) {
@@ -116,14 +119,23 @@ export function again(a) { if (a.state !== 'over') throw new Refused(409, 'It is
 export function view(a) {
   const now = Date.now();
   return { version: a.version, code: a.code, format: a.format, time: a.time, show: a.show, state: a.state, edition: a.edition, max: FORMATS[a.format], champion: a.champion, podium: podium(a), rest: a.pause ? Math.max(0, a.resume - now) / 1000 : 0, players: a.players.map(({ id, kind, name, face, elo, gone }) => ({ id, kind, name, face, elo, gone: !!gone })), rounds: a.rounds, table: a.format === 'league' && a.state !== 'lobby' ? table(a) : null,
-    matches: a.matches.map(m => { const n = plies(m), run = m.state === 'live' && m.clock && n >= 2, c = m.chess.turn(), used = Math.max(0, now - m.since) / 1000; return { id: m.id, round: m.round, bronze: !!m.bronze, w: m.w, b: m.b, from: m.from, state: m.state, no: m.no, top: m.top, why: m.why, lost: m.lost, offer: m.offer, games: m.games, moves: m.chess.history({ verbose: true }).map(v => v.lan), says: m.says, clock: m.clock && { id: m.clock.id, w: m.clock.w, b: m.clock.b, ...(run && { [c]: Math.max(0, m.clock[c] - used) }), wait: run ? Math.max(0, m.since - now) / 1000 : 0 } }; }) };
+    matches: a.matches.map(m => { const n = plies(m), run = m.state === 'live' && m.clock && n >= 2, c = m.chess.turn(), used = Math.max(0, now - m.since) / 1000; return { id: m.id, round: m.round, bronze: !!m.bronze, w: m.w, b: m.b, from: m.from, state: m.state, no: m.no, top: m.top, why: m.why, lost: m.lost, offer: m.offer, games: m.games, moves: m.lans, says: m.says, clock: m.clock && { id: m.clock.id, w: m.clock.w, b: m.clock.b, ...(run && { [c]: Math.max(0, m.clock[c] - used) }), wait: run ? Math.max(0, m.since - now) / 1000 : 0 } }; }) };
 }
 export async function wait(a, seen, signal) { if (seen === a.version) await sleep(a, 20e3, signal); return view(a); }
+
+// ---------- for server/store.js
+export const dump = () => [...arenas.values()].map(({ waiting, pause, matches, ...a }) => ({ ...a, paused: !!pause, matches: matches.map(({ chess, timer, thinking, ...m }) => m) }));
+export function revive({ paused, ...x }) { // the moves are played again, so a file that makes no sense is refused
+  if (arenas.has(x.code) || !/^[A-Z2-9]{6}$/.test(x.code) || !x.key || Date.now() - x.seen > IDLE) throw Error('old or broken tournament');
+  const a = { ...x, waiting: new Set(), pause: null, matches: x.matches.map(m => { const chess = new Chess(); for (const l of m.lans) chess.move({ from: l.slice(0, 2), to: l.slice(2, 4), promotion: l[4] }); return { ...m, chess, timer: null }; }) };
+  holdCode(a.code); arenas.set(a.code, a); if (a.state !== 'live') return; for (const m of a.matches) if (m.state === 'live') { m.since = Date.now() + 5000; turn(a, m); } // five seconds to come back, nobody's clock runs
+  next(a);
+}
 
 // ---------- a person's side
 const mine = (a, p, id) => { const m = a.matches.find(m => m.id === id && (m.w === p.id || m.b === p.id)); if (!m) throw new Refused(422, 'Not your game'); return { m, c: m.w === p.id ? 'w' : 'b' }; };
 export function move({ a, p }, { match, move, count }) {
-  const { m, c } = mine(a, p, match), l = m.chess.history({ verbose: true }).map(v => v.lan); if (l.length === count + 1 && l.at(-1) === move) return view(a); // the same request sent twice
+  const { m, c } = mine(a, p, match), l = m.lans; if (l.length === count + 1 && l.at(-1) === move) return view(a); // the same request sent twice
   if (m.state !== 'live' || m.chess.turn() !== c || l.length !== count) throw new Refused(409, 'Not your turn'); play(a, m, move); return view(a);
 }
 export function resign({ a, p }, { match }) { const { m, c } = mine(a, p, match); if (m.state !== 'live') throw new Refused(409, 'The game is over'); finish(a, m, { why: 'resign', lost: c, top: other(c) }); next(a); wake(a); return view(a); }

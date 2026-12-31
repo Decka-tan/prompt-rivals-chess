@@ -13,7 +13,7 @@ export function createArena(on) {
   function roundName(r) { if (v.format === 'duel') return 'Duel'; if (v.format === 'league') return `${t('Babak', 'Round')} ${r + 1}`; const left = v.rounds.length - r; return left === 1 ? 'Final' : left === 2 ? 'Semifinal' : left === 3 ? t('Perempat final', 'Quarter-final') : t('16 besar', 'Round of 16'); }
   const labelOf = m => (m.bronze ? t('Perebutan juara 3', 'Third place') : roundName(m.round)) + (m.no > 1 ? `, game ${m.no}` : ''), keyOf = m => `${v.edition}.${m.id}.${m.no}`, live = () => v?.matches.filter(m => m.state === 'live') || [], own = () => inIt() && live().find(m => m.w === me.id || m.b === me.id);
   const tell = s => { note = s; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = ''; draw(); }, 5000); draw(); };
-  const WHY = { 403: ['Gak boleh', 'Not allowed'], 404: ['Kodenya gak ketemu', 'No such code'], 409: ['Udah penuh atau udah mulai', 'Full, or already started'], 429: ['Kebanyakan salah, tunggu semenit', 'Too many wrong tries, wait a minute'], 503: ['Server lagi penuh', 'The server is full'] };
+  const WHY = { 403: ['Gak boleh', 'Not allowed'], 404: ['Kodenya gak ketemu', 'No such code'], 409: ['Udah penuh atau udah mulai', 'Full, or already started'], 429: ['Kebanyakan, tunggu semenit', 'Too much at once, wait a minute'], 503: ['Server lagi penuh', 'The server is full'] };
   async function call(what, body = {}) { // body goes with the code and with what proves who we are
     try { const r = await arenaCall(what, { code: me?.code, key: me?.key, token: me?.token, ...body }); if (r.matches) take(r); return r; } catch (e) { tell(e.status ? t(...(WHY[e.status] || ['Gak bisa', 'Not possible'])) : t('Servernya gak nyala', 'The server is off')); throw e; }
   }

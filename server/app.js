@@ -6,22 +6,17 @@ import * as rooms from './rooms.js';
 import * as arena from './arena.js';
 import { standings } from './standings.js';
 import { skill } from './skill.js';
+import { LIMITS, aliveIs, count, guard, held, ipOf, table } from './limits.js';
 
 // Only these exact host names are served. PUBLIC_HOST is empty = this computer only.
 const LOCAL = /^(127\.0\.0\.1|localhost)(:\d+)?$/, PUBLIC = process.env.PUBLIC_HOST || null;
-const hostOk = h => typeof h === 'string' && (LOCAL.test(h) || (PUBLIC !== null && h === PUBLIC));
+export const hostOk = h => typeof h === 'string' && (LOCAL.test(h) || (PUBLIC !== null && h === PUBLIC));
 
-const fails = new Map(); // guesses of a room code per address
-setInterval(() => fails.clear(), 60e3).unref();
-const ipOf = req => req.socket.remoteAddress || '?';
-function guard(req, fn) {
-  const ip = ipOf(req); if ((fails.get(ip) || 0) >= 20) throw new rooms.Refused(429, 'Too many wrong tries, wait a minute');
-  try { return fn(); } catch (e) { if (e.status === 404 || e.status === 403) fails.set(ip, (fails.get(ip) || 0) + 1); throw e; }
-}
+const exists = code => rooms.has(code) || arena.has(code); aliveIs(exists);
 const readJson = req => new Promise((res, rej) => {
   let n = 0; const parts = [];
   req.on('data', d => { n += d.length; if (n > 16384) { rej(new rooms.Refused(413, 'Too big')); req.pause(); } else parts.push(d); });
-  req.on('end', () => { try { const v = JSON.parse(Buffer.concat(parts).toString() || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) throw 0; res(v); } catch { rej(new rooms.Refused(400, 'Bad JSON')); } }); req.on('error', rej);
+  req.on('end', () => { try { const v = JSON.parse(Buffer.concat(parts).toString() || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) throw 0; res(v); } catch { rej(new rooms.Refused(400, 'Bad JSON')); } }); const gone = () => rej(new rooms.Refused(400, 'Not finished')); req.on('error', gone); req.on('close', gone); // after the end this does nothing
 });
 
 const houseOf = seat => arena.has(seat.split('.')[0]) ? arena : rooms; // a seat of a tournament or of a room
@@ -30,7 +25,7 @@ function mcp(req) {
   const run = fn => async (a, x) => { try { return { content: [{ type: 'text', text: JSON.stringify(await fn(a, x), null, 1) }] }; } catch (e) { if (!(e instanceof rooms.Refused)) throw e; return { isError: true, content: [{ type: 'text', text: e.message }] }; } };
   const seat = z.string().max(80).describe('The seat value that join_game returned');
   s.registerTool('join_game', { description: 'Sit down at a room or enter a tournament, by its code. Returns the colour you play and your secret seat value; pass that value to the other tools.', inputSchema: { code: z.string().max(12).describe('6-letter code shown in the game'), name: z.string().max(40).describe('Your name, for example Claude. Results are kept under this name') , side: z.enum(['white', 'black']).optional().describe('Only when the person asked for a colour') } }, run(a => guard(req, () => arena.has(a.code) ? arena.joinAgent(a.code, a.name) : rooms.join(a.code, a.name, a.side))));
-  s.registerTool('wait_for_turn', { description: 'Wait until it is your turn (or the game ends) and get the position. If status is still waiting_for_opponent, call it again.', inputSchema: { seat, seconds: z.number().min(0).max(50).default(45).describe('How long to wait') } }, run((a, x) => { const h = houseOf(a.seat); return h.agentWait(guard(req, () => h.asAgent(a.seat)), a.seconds, x.signal); }));
+  s.registerTool('wait_for_turn', { description: 'Wait until it is your turn (or the game ends) and get the position. If status is still waiting_for_opponent, call it again.', inputSchema: { seat, seconds: z.number().min(0).max(50).default(45).describe('How long to wait') } }, run((a, x) => { const h = houseOf(a.seat), s = guard(req, () => h.asAgent(a.seat)); return held(req, () => h.agentWait(s, a.seconds, x.signal)); }));
   s.registerTool('play_move', { description: 'Play your move.', inputSchema: { seat, move: z.string().max(10).describe('SAN like Nf6 or from-to like g8f6'), say: z.string().max(2000).optional().describe('Optional short line your mascot says out loud, at most 90 characters, in the language of the person who watches') } }, run(a => { const h = houseOf(a.seat); return h.agentMove(guard(req, () => h.asAgent(a.seat)), a.move, a.say); }));
   return s;
 }
@@ -38,9 +33,9 @@ function mcp(req) {
 // open, wait, join: anybody (with the code). HOST: the key from open. SEAT: the token from join.
 const HOST = { bot: arena.addBot, tune: arena.tune, kick: (a, b) => arena.kick(a, b.id), start: arena.start, decide: arena.decide, again: arena.again, close: arena.close }, SEAT = { move: arena.move, resign: arena.resign, draw: arena.draw, leave: arena.leave };
 function tournament(req, what, body, signal) {
-  if (what === 'open') return arena.open(body);
+  if (what === 'open') return table(req, () => arena.open(body), exists);
   if (what === 'join') return guard(req, () => arena.join(body.code, body));
-  if (what === 'wait') return arena.wait(guard(req, () => arena.find(body.code)), body.seen, signal);
+  if (what === 'wait') { const a = guard(req, () => arena.find(body.code)); return held(req, () => arena.wait(a, body.seen, signal)); }
   if (Object.hasOwn(HOST, what)) return HOST[what](guard(req, () => arena.asHost(body.code, body.key)), body);
   if (Object.hasOwn(SEAT, what)) return SEAT[what](guard(req, () => arena.asPlayer(body.code, body.token)), body);
   throw new rooms.Refused(404, 'Unknown');
@@ -48,10 +43,11 @@ function tournament(req, what, body, signal) {
 /** Returns true when the request was handled here. */
 export async function handle(req, res) {
   const path = (req.url || '').split('?')[0]; if (path !== '/mcp' && path !== '/skills/arena.md' && !path.startsWith('/api/')) return false;
-  const send = (status, body) => { if (res.headersSent) return; res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
+  const send = (status, body) => { if (res.headersSent) return; res.writeHead(status, { ...(status === 413 && { connection: 'close' }), /* the rest of the body was not read */ 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(body)); };
   try {
     if (!hostOk(req.headers.host)) throw new rooms.Refused(403, 'Unknown host');
     const o = req.headers.origin; if (o !== undefined && o !== `http://${req.headers.host}` && o !== `https://${req.headers.host}`) throw new rooms.Refused(403, 'Other website');
+    count('ask', ipOf(req), LIMITS.REQUESTS);
     if (path === '/skills/arena.md') { if (req.method !== 'GET') { res.setHeader('allow', 'GET'); throw new rooms.Refused(405, 'GET only'); } res.writeHead(200, { 'content-type': 'text/markdown; charset=utf-8', 'x-content-type-options': 'nosniff' }); res.end(skill(`${LOCAL.test(req.headers.host) ? 'http' : 'https'}://${req.headers.host}`)); return true; }
     if (req.method !== 'POST') { res.setHeader('allow', 'POST'); throw new rooms.Refused(405, 'POST only'); }
     if (!/^application\/json\b/.test(req.headers['content-type'] || '')) throw new rooms.Refused(415, 'JSON only');
@@ -60,12 +56,12 @@ export async function handle(req, res) {
       const server = mcp(req), t = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on('close', () => { t.close(); server.close(); }); await server.connect(t); await t.handleRequest(req, res, body); return true;
     }
-    if (path === '/api/open') return send(200, rooms.open(body)), true;
-    if (path === '/api/standings') return send(200, standings()), true;
+    if (path === '/api/open') return send(200, table(req, () => rooms.open(body), exists)), true;
+    if (path === '/api/standings') return send(200, PUBLIC && !process.env.PUBLIC_STANDINGS ? [] : standings()), true; // names there are free text from strangers
     const gone = new AbortController(); res.on('close', () => gone.abort());
     if (path.startsWith('/api/arena/')) return send(200, await tournament(req, path.slice(11), body, gone.signal)), true;
     const r = guard(req, () => rooms.asPlayer(body.code, body.key));
-    if (path === '/api/wait') send(200, await rooms.playerWait(r, body.seen, gone.signal));
+    if (path === '/api/wait') send(200, await held(req, () => rooms.playerWait(r, body.seen, gone.signal)));
     else if (path === '/api/move') send(200, rooms.playerMove(r, body.move, body.count));
     else if (path === '/api/restart') send(200, rooms.restart(r));
     else if (path === '/api/close') send(200, rooms.close(r));
