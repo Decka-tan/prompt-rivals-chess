@@ -1,0 +1,14 @@
+{
+ "game": 1,
+ "boss": "qwen",
+ "moves": [],
+ "by": [],
+ "beaten": [],
+ "score": {
+  "won": 0,
+  "drawn": 0,
+  "lost": 0
+ },
+ "people": {},
+ "last": null
+}

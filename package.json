@@ -1,5 +1,6 @@
 {
-  "name": "prompt-rivals-game",
+  "name": "prompt-rivals-chess",
+  "description": "3D chess in the browser against nine AI mascots, alone, online or through MCP",
   "private": true,
   "type": "module",
   "scripts": {
@@ -20,5 +21,9 @@
     "meshoptimizer": "^1.3.0",
     "vite": "^8.4.6",
     "vite-plugin-singlefile": "^2.3.4"
+  },
+  "license": "GPL-3.0-only",
+  "engines": {
+    "node": ">=22.12"
   }
 }

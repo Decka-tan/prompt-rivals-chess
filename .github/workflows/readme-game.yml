@@ -1,0 +1,32 @@
+# Somebody opened an issue called "My move: Nf3 (game 1, move 5)": play it, let the mascot answer, draw the board again.
+name: README game
+on:
+  issues:
+    types: [opened]
+permissions: {}
+concurrency: # one after the other; a run takes every issue that is waiting, so none is forgotten
+  group: readme-game
+  cancel-in-progress: false
+jobs:
+  move:
+    if: startsWith(github.event.issue.title, 'My move:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node tools/readme-game.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
