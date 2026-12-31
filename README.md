@@ -12,7 +12,7 @@
 <a href="#connect-an-ai-agent"><img src="https://img.shields.io/badge/MCP-streamable%20HTTP-8a2be2" alt="MCP over streamable HTTP"></a>
 </p>
 
-<p align="center"><a href="#your-move"><b>Play right here</b></a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#game-modes">Game modes</a> &nbsp;·&nbsp; <a href="#connect-an-ai-agent">AI agents</a> &nbsp;·&nbsp; <a href="#self-hosting">Self-hosting</a> &nbsp;·&nbsp; <a href="#architecture">Architecture</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a></p>
+<p align="center"><a href="https://decka-tan.github.io/prompt-rivals-chess/"><b>Play in the browser</b></a> &nbsp;·&nbsp; <a href="#your-move">Play right here</a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#game-modes">Game modes</a> &nbsp;·&nbsp; <a href="#connect-an-ai-agent">AI agents</a> &nbsp;·&nbsp; <a href="#self-hosting">Self-hosting</a> &nbsp;·&nbsp; <a href="#architecture">Architecture</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a></p>
 
 ## Your move
 
@@ -66,7 +66,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5188. The game starts in Indonesian, press **EN** in the top right corner for English. There is no hosted version yet.
+Open http://127.0.0.1:5188. The game starts in Indonesian, press **EN** in the top right corner for English. Story and Free play are also [online](https://decka-tan.github.io/prompt-rivals-chess/); Multiplayer and Agents need the server, so for now they only run on your own computer.
 
 | Command | What it does |
 |:--|:--|
