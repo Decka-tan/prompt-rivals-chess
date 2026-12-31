@@ -118,6 +118,7 @@ export async function createWorld(canvas) {
   for (const x of [-4.75, 4.75]) for (const z of [-4.75, 4.75]) box.push(V(x, 0, z));
   for (const x of [-1.9, 1.9]) face.push(V(x, 6.1, -6.8));
   for (const x of [-2, 2]) for (const y of [2, 6.5]) for (const z of [-8.7, 8.7]) pair.push(V(x, y, z)); // both mascots, chairs a little cut
+  const beside = [-1, 1].map(s => V(s * 6.6, 0, -5.6)); // a tall screen: room left and right of the far half of the board, for the taken pieces
   const hero = []; for (const x of [-3.3, 3.3]) for (const [y, z] of [[7, -6.8], [0, -2.2]]) hero.push(V(x, y, z));
   const start = firstLevel(R, phone), picture = createFrame(R, scene, cam, start.quality), lite = createLite(R, scene, cam, { key, rim, sun }, !start.software);
   const safe = { top: 70, bottom: 110, left: 0, right: 0 }, views = {}, KEYS = ['yaw', 'pitch', 'd', 'ox', 'oy'];
@@ -135,11 +136,13 @@ export async function createWorld(canvas) {
   let gfx = 'auto', again = false, sharp = start.sharp; // sharp = how much of the usual resolution is left
   /** auto = goes down by itself on a slow device, low = no extras, high = everything, always */
   function graphics(m) { gfx = m; picture.quality = m === 'low' ? 0 : m === 'high' ? 2 : speed.level.quality; sharp = m === 'auto' ? speed.level.sharp : 1; again = true; layout(); if (picture.quality) reflections(); }
+  /** Where the edge of the free picture meets the table at depth z, on the right side of the normal view */
+  function edge(z) { const v = views.seat; if (!v) return 6.5; const c = cam.clone(); c.clearViewOffset(); c.updateProjectionMatrix(); c.position.copy(v.look).addScaledVector(aim(0, v.pitch), v.d); c.lookAt(v.look); c.updateMatrixWorld(); const a = V(5, 0, z).project(c).x / 5; return (1 - (safe.left + safe.right) / W - 12 / W) / a; }
   function layout() {
     const resized = W !== innerWidth || H !== innerHeight || again; again = false; W = innerWidth; H = innerHeight;
     if (resized) { dpr = Math.min(devicePixelRatio || 1, gfx === 'high' ? 2 : phone && picture.quality ? 1.75 : 1.5) * sharp; R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); cam.aspect = W / H; cam.updateProjectionMatrix(); now = null; }
     const tall = clamp((H / (W - safe.left - safe.right) - .8) / .9);
-    views.seat = fit(lerp(.66, .92, tall), V(0, .5, -1), [...box, ...face]);
+    views.seat = fit(lerp(.66, .92, tall), V(0, .5, -1), [...box, ...face, ...(tall > .5 ? beside : [])]);
     views.side = fit(lerp(.5, .78, tall), V(0, .6, 0), [...box, ...pair], lerp(1.2, .62, tall));
     views.face = fit(lerp(.3, .36, tall), V(0, 2.4, -4), hero); // close to the mascot, for choosing one
     views.top = fit(1.36, V(0, 0, 0), box);
@@ -178,6 +181,6 @@ export async function createWorld(canvas) {
   { const box = (w, h, d, y, z = 0) => new THREE.BoxGeometry(w, h, d).translate(0, y, z), l = [box(8, .1, 8, -.051), box(9.5, .42, 9.5, -.235), box(17, .46, 13.2, -.68, .4)]; for (const x of [-7.5, 7.5]) for (const z of [-5.2, 6]) l.push(new THREE.CylinderGeometry(.36, .2, FLOOR * -1 - .9, 10).translate(x, (FLOOR - .9) / 2, z)); lite.blocks = merge(l); }
   /** Gets a body ready before it is seen: shapes for the light way, shaders for the full one */
   const prepare = all => { if (picture.quality) R.compileAsync(all, cam, scene).catch(() => {}); else lite.prepare(all); };
-  const api = { sways: true, prepare, get light() { return !picture.quality; }, graphics, lights: { key, sun, rim, sky: sky.dim, lamps: k => { for (const s of lamps) s.material.opacity = s.userData.o * k; } }, film: f => { film = f; now = null; cam.layers.set(f ? 1 : 0); }, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; lite.stale(); }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, lite, speed, reflections, draw: (moving = true) => { if (!picture.quality && lite.ready) { R.shadowMap.enabled = false; picture.glass.visible = false; lite.draw(); picture.draw.info = lite.info; return; } R.shadowMap.enabled = true; lite.off(); if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
+  const api = { sways: true, prepare, edge, get light() { return !picture.quality; }, graphics, lights: { key, sun, rim, sky: sky.dim, lamps: k => { for (const s of lamps) s.material.opacity = s.userData.o * k; } }, film: f => { film = f; now = null; cam.layers.set(f ? 1 : 0); }, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; lite.stale(); }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, lite, speed, reflections, draw: (moving = true) => { if (!picture.quality && lite.ready) { R.shadowMap.enabled = false; picture.glass.visible = false; lite.draw(); picture.draw.info = lite.info; return; } R.shadowMap.enabled = true; lite.off(); if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
   return api;
 }

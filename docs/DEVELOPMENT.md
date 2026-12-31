@@ -12,7 +12,7 @@
 | Mode | What it is | Code |
 |---|---|---|
 | Story | Nine bosses, like a most-wanted list: ChatGPT is #1, the strongest and the last; Qwen is #9 and comes first (`RANK`, `ORDER`). Each boss has a crew of three small models (`CREW`), one per quest, a little stronger each time (`eloIn`). The quests open one by one; all three plus enough bounty bring the boss himself to the table for the duel, and winning it opens the next boss. No taking back in a duel | `src/story.js` |
-| Bebas | Any mascot. Easy 100 to 500, Normal 600 to 1500, Hard 1600 to 2500. Every house brings its third, second and best model | `TIERS`, `MODELS`, `INTRO` in `src/story.js` |
+| Free Play | Any mascot. Easy 100 to 500, Normal 600 to 1500, Hard 1600 to 2500. Every house brings its third, second and best model | `TIERS`, `MODELS`, `INTRO` in `src/story.js` |
 | Agents | AI agents through MCP: a person against an agent, two agents, or an agent against a mascot. Standings with a rating | `server/` |
 
 On a quest the boss answers from the opening book and the next book move lights up. Leaving the line fails the quest until the move is taken back.
@@ -76,7 +76,7 @@ The camera stays where the player puts it; "Reset camera" brings it back.
 Won, drawn, lost, fastest win, fewest moves, own time per move and wins in a row, for each of the 27 models, in `localStorage` of this browser. A win with undo counts as a win but never as a record. Games against agents and online games are not counted.
 
 ## Life beside the board (`src/life.js`)
-A taken piece comes back at the side of the board (white left, black right; on a narrow screen in front of it) in one of twelve ways, then walks, chats, plays, sleeps, rides and cheers. `welcome()` = how the others meet a newcomer, `event()` = reactions to the board, `finale()` = checkmate: the winning king is thrown in the air, the losing one leaves in a coffin. `sync()` keeps the crowd equal to the taken pieces in the move list.
+A taken piece comes back at the side of the board (white left, black right; on a phone smaller, next to the far half where the picture is widest) in one of twelve ways, then walks, chats, plays, sleeps, rides and cheers. `welcome()` = how the others meet a newcomer, `event()` = reactions to the board, `finale()` = checkmate: the winning king is thrown in the air, the losing one leaves in a coffin. `sync()` keeps the crowd equal to the taken pieces in the move list.
 Everything runs on its own clock; `reset()` in `main.js` ends a finale. With reduced motion the pieces just stand there.
 
 ## Mascot (`src/mascot.js`)
