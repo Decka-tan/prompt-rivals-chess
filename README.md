@@ -224,7 +224,7 @@ The rest is in the [developer guide](docs/DEVELOPMENT.md#putting-it-online). Roo
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph Browser
     UI["3D game<br>three.js"] --> SF["Stockfish or small engine<br>in a worker"]
   end
