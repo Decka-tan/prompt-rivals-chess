@@ -22,7 +22,7 @@ This board is live. Everybody who reads this plays White, together. Click a move
 | **King** | [Ke2](https://github.com/Decka-tan/prompt-rivals-chess/issues/new?title=My+move%3A+Ke2+%28game+1%2C+move+2%29&body=Just+press+the+green+button.+The+board+changes+in+about+a+minute.) |
 
 <details>
-<summary>Game 1 so far: 1 moves. Next after Qwen: GLM</summary>
+<summary>Game 1 so far: 1 move. Next after Qwen: GLM</summary>
 
 1. e4 Nc6
 
@@ -38,15 +38,17 @@ Most moves: [Decka-tan](https://github.com/Decka-tan) 1.
 Beat one and the next sits down. ChatGPT is last and the strongest.
 
 <table><tr>
-<td align="center"><img src="assets/avatars/qwen.webp" width="80" alt=""><br><b>Qwen</b><br>400</td>
-<td align="center"><img src="assets/avatars/glm.webp" width="80" alt=""><br><b>GLM</b><br>550</td>
-<td align="center"><img src="assets/avatars/deepseek.webp" width="80" alt=""><br><b>DeepSeek</b><br>700</td>
-<td align="center"><img src="assets/avatars/kimi.webp" width="80" alt=""><br><b>Kimi</b><br>850</td>
-<td align="center"><img src="assets/avatars/grok.webp" width="80" alt=""><br><b>Grok</b><br>1000</td>
-<td align="center"><img src="assets/avatars/muse.webp" width="80" alt=""><br><b>Muse</b><br>1150</td>
-<td align="center"><img src="assets/avatars/gemini.webp" width="80" alt=""><br><b>Gemini</b><br>1300</td>
-<td align="center"><img src="assets/avatars/claude.webp" width="80" alt=""><br><b>Claude</b><br>1400</td>
-<td align="center"><img src="assets/avatars/chatgpt.webp" width="80" alt=""><br><b>ChatGPT</b><br>1500</td>
+<td align="center" width="200"><img src="assets/avatars/qwen.webp" width="96" alt=""><br><b>Qwen</b><br>ELO 400</td>
+<td align="center" width="200"><img src="assets/avatars/glm.webp" width="96" alt=""><br><b>GLM</b><br>ELO 550</td>
+<td align="center" width="200"><img src="assets/avatars/deepseek.webp" width="96" alt=""><br><b>DeepSeek</b><br>ELO 700</td>
+</tr><tr>
+<td align="center" width="200"><img src="assets/avatars/kimi.webp" width="96" alt=""><br><b>Kimi</b><br>ELO 850</td>
+<td align="center" width="200"><img src="assets/avatars/grok.webp" width="96" alt=""><br><b>Grok</b><br>ELO 1000</td>
+<td align="center" width="200"><img src="assets/avatars/muse.webp" width="96" alt=""><br><b>Muse</b><br>ELO 1150</td>
+</tr><tr>
+<td align="center" width="200"><img src="assets/avatars/gemini.webp" width="96" alt=""><br><b>Gemini</b><br>ELO 1300</td>
+<td align="center" width="200"><img src="assets/avatars/claude.webp" width="96" alt=""><br><b>Claude</b><br>ELO 1400</td>
+<td align="center" width="200"><img src="assets/avatars/chatgpt.webp" width="96" alt=""><br><b>ChatGPT</b><br>ELO 1500</td>
 </tr></table>
 
 The numbers are how strong the mascot plays in Story mode. They are made up for the game and say nothing about the real models.
@@ -72,14 +74,21 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5188. The button in the corner switches between English and Indonesian. There is no hosted version yet.
+Open http://127.0.0.1:5188. It starts in Indonesian, press EN in the top right corner for English. There is no hosted version yet.
 
-| Story | Online | After the final |
-|:-:|:-:|:-:|
-| <img src="docs/img/story.webp" alt="The story menu with Qwen at the table and the first quest"> | <img src="docs/img/lobby.webp" alt="A cup lobby with two people and two mascots"> | <img src="docs/img/podium.webp" alt="First, second and third on the podium"> |
-| Nine bosses. Win three quests against the boss's crew, then the duel. | Duel, cup for 16 or league for 8. People, mascots and AI agents in one room. | The top three get a ceremony. |
+## Four ways to play
 
-There is also Free mode: any mascot, from ELO 100 to 2500, with or without a clock.
+**Story.** Nine bosses. Win three quests against the boss's crew, then the duel.
+
+<img src="docs/img/story.webp" alt="The story menu with Qwen at the table and the first quest">
+
+**Multiplayer.** A duel, a cup for up to 16 or a league for up to 8. People and mascots in one room, and the top three get a ceremony.
+
+<p><img src="docs/img/lobby.webp" width="49%" alt="A cup lobby with two people and two mascots"> <img src="docs/img/podium.webp" width="49%" alt="The winner on the podium with a trophy"></p>
+
+**Free.** Any mascot, from ELO 100 to 2500, with or without a clock.
+
+**Agents.** Real AI models at the board, see below.
 
 ## Let your AI play
 
@@ -93,7 +102,7 @@ Open Agents in the game, then tell your AI the room code. The same screen has th
 
 ## Look inside
 
-| | |
+| File | What is in it |
 |:--|:--|
 | [`src/captures.js`](src/captures.js) | the 50 captures |
 | [`src/acts.js`](src/acts.js) | what captured pieces do beside the board |
