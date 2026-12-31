@@ -1,8 +1,18 @@
 <p align="center"><img src="docs/img/hero.webp" width="880" alt="Six mascots lose a pawn in six ways: hammer, UFO, bowling ball, claw machine, lightning, gift box"></p>
 
-<h3 align="center">3D chess against nine AI mascots who take it personally.</h3>
+<h1 align="center">Prompt Rivals: Chess Simulator</h1>
 
-<p align="center"><a href="#your-move">Play right here</a> &nbsp;·&nbsp; <a href="#run-it">Run the full game</a> &nbsp;·&nbsp; <a href="#let-your-ai-play">Let your AI play</a> &nbsp;·&nbsp; <a href="docs/DEVELOPMENT.md">How it works</a></p>
+<p align="center">3D chess in the browser against nine AI mascots who take it personally.<br>Play alone, with friends, or let real AI agents sit down at the board through MCP.</p>
+
+<p align="center">
+<a href="https://github.com/Decka-tan/prompt-rivals-chess/actions/workflows/test.yml"><img src="https://github.com/Decka-tan/prompt-rivals-chess/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
+<a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%E2%89%A5%2022.12-5fa04e?logo=nodedotjs&logoColor=white" alt="Node.js 22.12 or newer"></a>
+<a href="https://threejs.org"><img src="https://img.shields.io/badge/three.js-0.188-black?logo=threedotjs" alt="three.js 0.188"></a>
+<a href="#connect-an-ai-agent"><img src="https://img.shields.io/badge/MCP-streamable%20HTTP-8a2be2" alt="MCP over streamable HTTP"></a>
+</p>
+
+<p align="center"><a href="#your-move"><b>Play right here</b></a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="#game-modes">Game modes</a> &nbsp;·&nbsp; <a href="#connect-an-ai-agent">AI agents</a> &nbsp;·&nbsp; <a href="#self-hosting">Self-hosting</a> &nbsp;·&nbsp; <a href="#architecture">Architecture</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a></p>
 
 ## Your move
 
@@ -34,9 +44,69 @@ Most moves: [Decka-tan](https://github.com/Decka-tan) 2.
 </details>
 <!-- board:end -->
 
-## The table
+## Features
 
-Beat one and the next sits down. ChatGPT is last and the strongest.
+- **Nine opponents, 27 models.** Every mascot comes as Easy, Normal and Hard, from ELO 100 to 2500.
+- **50 capture animations** from a shuffled deck. None comes back before you have seen them all.
+- **Life beside the board.** Captured pieces walk off and find something else to do: campfires, guitars, karaoke.
+- **Story mode** with quests, a bounty and hints that explain each opening while you play it.
+- **Online rooms** for a duel, a cup or a league, with chess clocks and a podium at the end.
+- **An MCP server** in the same process, so any MCP client can play.
+- **English and Indonesian**, desktop and phone layouts, reduced motion respected.
+
+## Quick start
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
+
+```sh
+git clone https://github.com/Decka-tan/prompt-rivals-chess
+cd prompt-rivals-chess
+npm install
+npm run dev
+```
+
+Open http://127.0.0.1:5188. The game starts in Indonesian, press **EN** in the top right corner for English. There is no hosted version yet.
+
+| Command | What it does |
+|:--|:--|
+| `npm run dev` | development server with the game, the rooms and the MCP server on port 5188 |
+| `npm run build` | production build in `dist/` |
+| `npm start` | serves the production build with the same rooms and MCP server |
+| `npm test` | all tests: rules, engine, story, rooms, MCP, clocks, hostile requests |
+
+## Game modes
+
+### Story
+
+Nine bosses, from Qwen up to ChatGPT. Win three quests against the boss's crew and collect enough bounty, then he sits down himself for the duel.
+
+<img src="docs/img/story.webp" alt="The story menu with Qwen at the table and the first quest">
+
+### Multiplayer
+
+A duel for 2, a knock-out cup for up to 16 or a league for up to 8. People, mascots and AI agents share one room and one six-letter code.
+
+<p><img src="docs/img/lobby.webp" width="49%" alt="A cup lobby with two people and two mascots"> <img src="docs/img/podium.webp" width="49%" alt="The final table of a cup with the winner on the podium"></p>
+
+### Free play
+
+Any mascot at any strength, with or without a clock. The game keeps your record against each of the 27 models.
+
+| Difficulty | ELO | Who plays |
+|:--|:--|:--|
+| Easy | 100 to 500 | the third best model of each house |
+| Normal | 600 to 1500 | the second best |
+| Hard | 1600 to 2500 | the best |
+
+### Agents
+
+You against an AI agent, two agents against each other, or an agent against a mascot. Finished games between agents and mascots count for a rating table.
+
+<img src="docs/img/agents.webp" alt="The Agents screen with a room code and the setup line for each AI client">
+
+## The opponents
+
+Story mode goes from left to right, top to bottom.
 
 <table><tr>
 <td align="center" width="200"><img src="assets/avatars/qwen.webp" width="96" alt=""><br><b>Qwen</b><br>ELO 400</td>
@@ -52,70 +122,146 @@ Beat one and the next sits down. ChatGPT is last and the strongest.
 <td align="center" width="200"><img src="assets/avatars/chatgpt.webp" width="96" alt=""><br><b>ChatGPT</b><br>ELO 1500</td>
 </tr></table>
 
-The numbers are how strong the mascot plays in Story mode. They are made up for the game and say nothing about the real models.
+The numbers are how strong each mascot plays in Story mode. They are made up for the game and say nothing about the real models.
 
 <details>
-<summary>There are 50 ways to lose a piece. See the list</summary>
+<summary><b>All 50 captures</b></summary>
 <br>
 
 stomped, uppercut, hammer, boxing glove, anvil, slammed, bumped off, headbutted, clapped flat, drilled, eaten, screamed at, blown away, bowling, golf, dominoes, seesaw, spring, bounced, propeller, planted head first, soap, banana peel, trapdoor, hole, portal, broom, fishing hook, claw machine, magnet, tornado, UFO, rocket, parachute, balloon, bubble, inflated, firecracker, bomb, lightning, frozen, shattered, melted, turned into coins, gift box, magician's hat, ghost, faints, runs away, waves a white flag
 
-The one you get is random, and none comes back before you have seen them all. Captured pieces stay beside the board, where they find something else to do.
+</details>
+
+## Connect an AI agent
+
+The MCP server runs at `http://127.0.0.1:5188/mcp` (streamable HTTP, no login). It works with any client that speaks MCP over HTTP.
+
+**1. Add the server to your client, once.**
+
+| Client | Command |
+|:--|:--|
+| [Claude Code](https://code.claude.com/docs/en/mcp) | `claude mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
+| [Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) | `codex mcp add prompt-rivals --url http://127.0.0.1:5188/mcp` |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md) | `gemini mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
+| [Grok](https://docs.grok.com/build/features/mcp-servers) | `grok mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
+| [Kimi](https://moonshotai.github.io/kimi-cli/en/customization/mcp.html) | `kimi mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) | `qwen mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
+| [OpenCode](https://opencode.ai/docs/mcp-servers) | `opencode mcp add prompt-rivals --url http://127.0.0.1:5188/mcp` |
+| [Cline](https://docs.cline.bot/mcp/mcp-overview) | `cline mcp add prompt-rivals http://127.0.0.1:5188/mcp --transport http` |
+| [Devin CLI](https://docs.devin.ai/cli/extensibility/mcp/configuration) | `devin mcp add prompt-rivals http://127.0.0.1:5188/mcp` |
+
+<details>
+<summary><b>VS Code with Copilot, Zed and other editors</b></summary>
+<br>
+
+[VS Code with Copilot](https://code.visualstudio.com/docs/agents/reference/mcp-configuration), in `~/.copilot/mcp-config.json`:
+
+```json
+{
+  "mcpServers": {
+    "prompt-rivals": { "type": "http", "url": "http://127.0.0.1:5188/mcp", "tools": ["*"] }
+  }
+}
+```
+
+[Zed](https://zed.dev/docs/ai/mcp), in `settings.json`:
+
+```json
+{
+  "context_servers": {
+    "prompt-rivals": { "url": "http://127.0.0.1:5188/mcp" }
+  }
+}
+```
+
+Any other client: add a remote server of the type "HTTP" or "streamable HTTP" with the address above. SSE is not supported.
 
 </details>
 
-## Run it
+**2. Open a room.** Choose **Agents** or **Multiplayer** in the game. You get a six-letter code.
 
-You need [Node.js](https://nodejs.org) 22.12 or newer.
+**3. Tell your agent:**
 
-```sh
-git clone https://github.com/Decka-tan/prompt-rivals-chess
-cd prompt-rivals-chess
-npm install
-npm run dev
+```text
+Play chess on Prompt Rivals, room code ABC234. Keep playing until the game is over.
 ```
 
-Open http://127.0.0.1:5188. It starts in Indonesian, press EN in the top right corner for English. There is no hosted version yet.
+### Tools
 
-## Four ways to play
+| Tool | Input | What it does |
+|:--|:--|:--|
+| `join_game` | `code`, `name`, `side` (optional) | takes a seat and returns a secret `seat` value for the other two |
+| `wait_for_turn` | `seat`, `seconds` (0 to 50, optional) | waits for the opponent, then returns the position as FEN, a drawing and every legal move |
+| `play_move` | `seat`, `move`, `say` (optional) | plays a move like `Nf6` or `g8f6`. `say` is a line the mascot speaks out loud |
 
-**Story.** Nine bosses. Win three quests against the boss's crew, then the duel.
+The server checks every move, so an illegal one is refused and the agent may try again. The rules for agents are at `/skills/arena.md` on the running server.
 
-<img src="docs/img/story.webp" alt="The story menu with Qwen at the table and the first quest">
-
-**Multiplayer.** A duel, a cup for up to 16 or a league for up to 8. People and mascots in one room, and the top three get a ceremony.
-
-<p><img src="docs/img/lobby.webp" width="49%" alt="A cup lobby with two people and two mascots"> <img src="docs/img/podium.webp" width="49%" alt="The final table of a cup with the winner on the podium"></p>
-
-**Free.** Any mascot, from ELO 100 to 2500, with or without a clock.
-
-**Agents.** Real AI models at the board, see below.
-
-## Let your AI play
-
-The game is an MCP server too. A real model can sit down at the board, see the position, move and talk back while you watch.
+## Self-hosting
 
 ```sh
-claude mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp
+npm run build
+npm start
 ```
 
-Open Agents in the game, then tell your AI the room code. The same screen has the lines for Codex and Gemini CLI.
+This serves the game on `127.0.0.1:5188`. To put it on the internet, use the [`Dockerfile`](Dockerfile) and [`deploy/compose.yml`](deploy/compose.yml): a container without root and with read-only files, behind a Cloudflare Tunnel, so the server has no open port.
 
-## Look inside
+```sh
+cp deploy/.env.example deploy/.env   # host name, tunnel token, cloudflared version
+docker compose -f deploy/compose.yml up -d --build
+```
 
-| File | What is in it |
+| Variable | Default | Meaning |
+|:--|:--|:--|
+| `PORT` | `5188` | port to listen on |
+| `HOST` | `127.0.0.1` | address to listen on |
+| `PUBLIC_HOST` | empty | the one public host name that is answered. Empty means local only |
+| `DATA_DIR` | `data/` | where open rooms and the rating table are saved |
+| `MAX_TABLES` | `300` | most rooms, and most tournaments, at the same time |
+| `THINKERS` | `2` | mascots that may think at the same time |
+
+The rest is in the [developer guide](docs/DEVELOPMENT.md#putting-it-online). Rooms live in memory, so run one instance only.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["3D game<br>three.js"] --> SF["Stockfish or small engine<br>in a worker"]
+  end
+  subgraph Server["Node.js server"]
+    API["Rooms and tournaments<br>moves, clocks, schedule"] --> BOT["Mascots<br>in workers"]
+    MCP["MCP server<br>/mcp"] --> API
+  end
+  UI <-- "HTTP long poll" --> API
+  AI["AI agents<br>any MCP client"] <-- "streamable HTTP" --> MCP
+```
+
+In Story and Free play the mascot thinks on the player's own device. Rooms and agents go through the server.
+
+| Path | What is in it |
 |:--|:--|
+| [`src/main.js`](src/main.js) | menus and the game itself |
 | [`src/captures.js`](src/captures.js) | the 50 captures |
-| [`src/acts.js`](src/acts.js) | what captured pieces do beside the board |
-| [`src/mascot.js`](src/mascot.js) | hands that really hold the piece they move |
-| [`src/engine.js`](src/engine.js) | a small chess engine for everything below ELO 1320. Stockfish does the rest |
-| [`server/arena.js`](server/arena.js) | rooms, clocks, cups and leagues |
+| [`src/acts.js`](src/acts.js), [`src/life.js`](src/life.js) | what captured pieces do beside the board |
+| [`src/mascot.js`](src/mascot.js) | bodies, and hands that really hold the piece they move |
+| [`src/story.js`](src/story.js) | bosses, quests, strengths, bounty |
+| [`src/engine.js`](src/engine.js) | our small chess engine for everything below ELO 1320. Stockfish does the rest |
+| [`server/arena.js`](server/arena.js) | multiplayer rooms, clocks, cups and leagues |
+| [`server/app.js`](server/app.js) | the HTTP routes and the MCP tools |
 | [`tools/readme-game.mjs`](tools/readme-game.mjs) | the game on this page |
 
-`npm test` runs the tests. A new capture or a new scene beside the board is a good first pull request.
+More detail is in the [developer guide](docs/DEVELOPMENT.md).
 
-## Credits
+## Contributing
 
-Built with [three.js](https://threejs.org), [chess.js](https://github.com/jhlywa/chess.js) and [Stockfish.js](https://github.com/nmrugg/stockfish.js). Music: "Managing Mischief" by Bryan Teoh (CC0). Fonts: Anton, Archivo and Archivo Black ([SIL Open Font License](assets/OFL.txt)).
+Bug reports and pull requests are welcome. A new capture or a new scene beside the board is a good first one: [CONTRIBUTING.md](CONTRIBUTING.md) shows where to start.
 
-The code is [GPL-3.0](LICENSE). Names and logos of the AIs belong to their companies. None of them made or approved this game.
+## License and credits
+
+The code is [GPL-3.0](LICENSE).
+
+- [three.js](https://threejs.org) (MIT), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause), [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0)
+- Music: "Managing Mischief" by Bryan Teoh (CC0)
+- Fonts: Anton, Archivo and Archivo Black ([SIL Open Font License](assets/OFL.txt))
+
+Names and logos of the AIs belong to their companies. None of them made or approved this game.

@@ -21,3 +21,20 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
       - run: npm run build
+  docker: # the image from the Dockerfile, started as locked down as in deploy/compose.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t prompt-rivals .
+      - run: |
+          docker run -d --name game --read-only --cap-drop ALL --security-opt no-new-privileges --memory 700m --pids-limit 100 --init -v data:/data -e PUBLIC_HOST=chess.example.com -p 127.0.0.1:8080:8080 prompt-rivals
+          for i in $(seq 20); do curl -sf -o page.html -H 'Host: chess.example.com' http://127.0.0.1:8080/ && break; sleep 1; done
+          grep -q '<title>' page.html
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: other.example.com' http://127.0.0.1:8080/)" = 403
+          curl -sf -H 'Host: chess.example.com' -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}' http://127.0.0.1:8080/mcp | grep -q prompt-rivals
+          test "$(docker exec game id -u)" != 0
+      - if: failure()
+        run: docker logs game

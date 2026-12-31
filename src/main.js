@@ -527,7 +527,7 @@ async function invite() { // open (or reuse) a room and wait until every agent s
   try { while (!r.state.ready) { const at = r.state.version; if (!await r.until(v => v.version !== at) || n !== trying) return; drawLobby(); } }
   catch { if (lobby === r) { lobby = null; keepRooms(); } if (n === trying) { $('invite').hidden = true; $('roomSay').textContent = t('Room-nya ketutup. Pencet lagi pilihannya di atas.', 'The room is closed. Press the choice above again.'); } }
 }
-const SETUP = { claude: u => `claude mcp add --transport http prompt-rivals ${u}/mcp`, codex: u => `codex mcp add prompt-rivals --url ${u}/mcp`, gemini: u => `gemini mcp add --transport http prompt-rivals ${u}/mcp`, other: u => `${u}/mcp` };
+const SETUP = { claude: u => `claude mcp add --transport http prompt-rivals ${u}/mcp`, codex: u => `codex mcp add prompt-rivals --url ${u}/mcp`, gemini: u => `gemini mcp add --transport http prompt-rivals ${u}/mcp`, grok: u => `grok mcp add --transport http prompt-rivals ${u}/mcp`, kimi: u => `kimi mcp add --transport http prompt-rivals ${u}/mcp`, qwen: u => `qwen mcp add --transport http prompt-rivals ${u}/mcp`, opencode: u => `opencode mcp add prompt-rivals --url ${u}/mcp`, other: u => `${u}/mcp` };
 function drawLobby() {
   const s = lobby.state.seats, mine = ['w', 'b'].filter(c => s[c].kind === 'agent'), here = mine.filter(c => s[c].joined), side = c => c === 'w' ? t('putih', 'white') : t('hitam', 'black'), local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   $('invite').hidden = lobby.state.ready; press('tool', sel.tool);
