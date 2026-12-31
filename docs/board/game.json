@@ -3,9 +3,12 @@
  "boss": "qwen",
  "moves": [
   "e2e4",
-  "b8c6"
+  "b8c6",
+  "g1f3",
+  "d7d6"
  ],
  "by": [
+  "Decka-tan",
   "Decka-tan"
  ],
  "beaten": [],
@@ -15,9 +18,9 @@
   "lost": 0
  },
  "people": {
-  "Decka-tan": 1
+  "Decka-tan": 2
  },
  "last": {
-  "say": "Trade it for an orange?"
+  "say": "My oranges are getting ripe."
  }
 }
