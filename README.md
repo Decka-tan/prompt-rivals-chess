@@ -84,7 +84,7 @@ Open http://127.0.0.1:5188. It starts in Indonesian, press EN in the top right c
 
 **Multiplayer.** A duel, a cup for up to 16 or a league for up to 8. People and mascots in one room, and the top three get a ceremony.
 
-<p><img src="docs/img/lobby.webp" width="49%" alt="A cup lobby with two people and two mascots"> <img src="docs/img/podium.webp" width="49%" alt="The winner on the podium with a trophy"></p>
+<p><img src="docs/img/lobby.webp" width="49%" alt="A cup lobby with two people and two mascots"> <img src="docs/img/podium.webp" width="49%" alt="The final table of a cup with the winner on the podium"></p>
 
 **Free.** Any mascot, from ELO 100 to 2500, with or without a clock.
 
