@@ -25,7 +25,7 @@ const LADDER = [ // easy openings for the first boss, the odd ones at the end
 ];
 // a quest is a game against one of the boss's crew, the small models of the same house. The boss himself only sits down for the duel
 export const CREW = { qwen: ['Qwen Turbo', 'Qwen Coder', 'Qwen Math'], glm: ['GLM Edge', 'GLM Flash', 'GLM Air'], deepseek: ['DeepSeek Lite', 'DeepSeek Coder', 'DeepSeek Math'], kimi: ['Moonlight', 'Kimi Linear', 'Kimi Dev'], grok: ['Grok Mini', 'Grok Code', 'Grok Fast'], muse: ['Llama', 'Llama Scout', 'Llama Maverick'], gemini: ['Gemma', 'Flash Lite', 'Flash'], claude: ['Haiku', 'Sonnet', 'Opus'], chatgpt: ['GPT Nano', 'GPT Mini', 'Codex'] };
-// free play: the third, second and best model of every house, by the makers' own pages on 31 December 2026 (sources in README). Numbers 5, 6 and 4 are their faces
+// free play: the third, second and best model of every house, by the makers' own pages on 31 December 2026 (sources in docs/DEVELOPMENT.md). Numbers 5, 6 and 4 are their faces
 export const MODELS = { chatgpt: ['GPT Terra', 'GPT Sol', 'GPT Astra'], claude: ['Sonnet', 'Opus', 'Fable'], gemini: ['Helium', 'Neon', 'Carbon'], muse: ['Ember', 'Spark', 'Wonder'], grok: ['Grok 4.5', 'Grok 4.6', 'Grok 4.7'], kimi: ['K3.2 Flash', 'Kimi K3', 'K3.1 Pro'], deepseek: ['DeepSeek V3.2', 'V4.1 Flash', 'V4 Pro'], glm: ['5.3 Flash', 'GLM 5.3', 'GLM 5.4'], qwen: ['Qwen Flash', 'Qwen Plus', 'Qwen Max'] };
 export const FACES = [5, 6, 4], modelOf = (id, tier = 1) => `${id}:${FACES[tier]}`;
 export const faceOf = (id, quest) => quest === 'boss' || quest === null || quest === undefined ? id : `${id}:${quest}`, houseOf = face => face.split(':')[0];
