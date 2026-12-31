@@ -8,10 +8,12 @@ const VERT = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.
 export function createFrame(R, scene, cam, quality) {
   let q = quality, W = 0, H = 0; const quad = new FullScreenQuad();
   const half = o => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, ...o });
-  const main = half({ samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }), ao = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false })), mirror = half({ samples: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const small = R.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } : {}; // half the size, half the work
+  const main = half({ ...small, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }), ao = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false })), mirror = half({ samples: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .26, .5, 1.05);
   // one broken pixel (an object scaled to nothing) would spread through the blur and black out the whole picture
-  const SAFE = 'vec4 safe(vec4 c){return any(isnan(c))||any(isinf(c))?vec4(0.,0.,0.,1.):min(c,vec4(60.));}\n', hp = bloom.materialHighPassFilter; if (!hp.fragmentShader.includes('texture2D( tDiffuse, vUv )')) console.warn('bloom shader changed'); hp.fragmentShader = hp.fragmentShader.replace('void main', SAFE + 'void main').replace('texture2D( tDiffuse, vUv )', 'safe(texture2D( tDiffuse, vUv ))');
+  const SAFE = 'vec4 safe(vec4 c){return any(isnan(c))||any(isinf(c))?vec4(0.,0.,0.,1.):min(c,vec4(60.));}\n', hp = bloom.materialHighPassFilter; if (!hp.fragmentShader.includes('texture2D( tDiffuse, vUv )')) console.warn('bloom shader changed'); hp.fragmentShader = hp.fragmentShader.replace('void main', SAFE + 'void main').replace('texture2D( tDiffuse, vUv )', 'safe(texture2D( src, vUv ))').replace('void main', 'uniform sampler2D src;\nvoid main'); hp.uniforms.src = { value: main.texture };
+  const sink = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }); // the pass wants to add the glow to the big picture itself; that costs more than all the rest of it, so it goes here and the last step adds it
 
   const aoMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { d: { value: main.depthTexture }, P: { value: new THREE.Matrix4() }, I: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() } }, vertexShader: VERT, fragmentShader: `
     varying vec2 u;uniform highp sampler2D d;uniform mat4 P,I;uniform vec2 px;
@@ -28,9 +30,9 @@ export function createFrame(R, scene, cam, quality) {
     varying vec2 u;uniform sampler2D t;uniform highp sampler2D d;uniform mat4 I;uniform vec2 px;
     float at(vec2 c){vec4 p=I*vec4(vec3(c,texture2D(d,c).r)*2.-1.,1.);return p.z/p.w;}
     void main(){float z=at(u),s=0.,w=0.;for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){vec2 c=u+vec2(float(i),float(j))*px;float k=exp(-abs(at(c)-z)*5.);s+=texture2D(t,c).r*k;w+=k;}gl_FragColor=vec4(vec3(s/w),1.);}` });
-  const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: main.texture }, a: { value: ao[1].texture }, e: { value: .92 }, soft: { value: 0 } }, vertexShader: VERT, fragmentShader: `
-    varying vec2 u;uniform sampler2D t,a;uniform float e,soft;${SAFE}
-    void main(){vec3 x=safe(texture2D(t,u)).rgb*mix(vec3(.16,.09,.08),vec3(1.),mix(texture2D(a,u).r,1.,soft))*e;
+  const last = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: main.texture }, a: { value: ao[1].texture }, g: { value: bloom.renderTargetsHorizontal[0].texture }, e: { value: .92 }, soft: { value: 0 } }, vertexShader: VERT, fragmentShader: `
+    varying vec2 u;uniform sampler2D t,a,g;uniform float e,soft;${SAFE}
+    void main(){vec3 x=(safe(texture2D(t,u)).rgb+safe(texture2D(g,u)).rgb)*mix(vec3(.16,.09,.08),vec3(1.),mix(texture2D(a,u).r,1.,soft))*e;
       x=clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);x=clamp(mix(vec3(dot(x,vec3(.2126,.7152,.0722))),x,1.12),0.,1.);
       gl_FragColor=vec4(x,1.);
       #include <colorspace_fragment>
@@ -66,11 +68,11 @@ export function createFrame(R, scene, cam, quality) {
     if (q > 1 && cam.layers.isEnabled(0)) reflect();
     R.setRenderTarget(main); R.clear(); R.render(scene, cam); const info = [R.info.render.calls, R.info.render.triangles];
     aoMat.uniforms.P.value.copy(cam.projectionMatrix); aoMat.uniforms.I.value.copy(cam.projectionMatrixInverse); pass(aoMat, ao[0]); blur.uniforms.t.value = ao[0].texture; pass(blur, ao[1]);
-    bloom.render(R, null, main, 0, false); const blurred = Math.abs(spin) > .004; if (blurred) {
+    bloom.render(R, null, sink, 0, false); const blurred = Math.abs(spin) > .004; if (blurred) {
       extra ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); if (extra.width !== W || extra.height !== H) extra.setSize(W, H);
       const m = smear.uniforms; m.P.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); m.I.value.copy(m.P.value).invert(); m.eye.value.copy(cam.position); m.arc.value = spin; pass(smear, extra);
     }
     last.uniforms.t.value = blurred ? extra.texture : main.texture; last.uniforms.soft.value = Math.min(1, Math.abs(spin) * 5); pass(last, null); draw.info = info;
   }
-  return { draw, size, mirror, set spin(v) { spin = v; }, get quality() { return q; }, set quality(v) { q = v; if (W) size(W, H); } };
+  return { draw, size, mirror, glass, set spin(v) { spin = v; }, get quality() { return q; }, set quality(v) { q = v; if (W) size(W, H); } };
 }

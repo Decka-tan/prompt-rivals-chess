@@ -51,6 +51,23 @@ Rooms with a six-letter code: duel (2), cup (up to 16, knock-out) or league (up 
 - Every mascot in a lobby has its own Easy / Normal / Hard (`tune`, only the host, only before the start).
 - With three or more players a cup or a league ends with a ceremony for third, second and first (`src/podium.js`). A cup of four or more has a real game for third place.
 
+## Speed (`src/pace.js`, `src/lite.js`)
+The game picks how much it draws. `firstLevel()` guesses from the graphics chip, processor cores and memory; after that `createPace()` watches the frames and goes one level down (`LEVELS`) when too many come late. A level learnt this way is remembered for a day. On fast screens it draws every second or third refresh.
+- **Full** (`src/render.js`): mirror, contact shadows, glow. On a weaker chip first without the mirror.
+- **Light** (`src/lite.js`): the same scene through one small shader. Shapes are simplified when they are first needed (meshoptimizer, a few in every frame), all plain things go to the graphics chip in one call, and the room is drawn once and kept while the camera rests.
+
+A new mesh needs nothing special. `geometry.userData.lite` = a ready-made light shape, `geometry.userData.fine` = below 1 keeps more detail, `material.userData.paint` = colours per corner in place of a shader patch.
+The built game must run in Chrome 105 and later (`build.target`), so no newer functions or CSS without a fallback.
+
+Measured on one laptop, 31 December 2026, with the pieces beside the board. Slower devices are imitated by slowing the processor in Chrome, not tested on the real thing:
+
+| | Picture | Frames per second |
+|---|---|---|
+| RTX 4060 laptop, Radeon 780M | 2560x1500, full | 60 (screen limit of the test) |
+| Two cores, processor 5 times slower | 1366x650, light | 60 |
+| Processor 13 times slower, no pieces beside the board | 540x960 phone, light | 58 to 60 in a game, 39 on the title |
+| No graphics chip, two cores, no pieces beside the board | 297x528, light | 28 to 30 in a game, 9 on the title |
+
 ## Settings and avatar (`src/settings.js`, `src/avatar.js`)
 Name, avatar, volume of music and effects, language, hints and graphics, all in `localStorage`. An avatar is one short word, `you:<head><head colour><outfit><extra>`; the server accepts nothing else as the face of a person. The pictures on the cards are drawn once from the real 3D body.
 The camera stays where the player puts it; "Reset camera" brings it back.

@@ -25,6 +25,7 @@ export function createPieces(world, model) {
     k: all([lathe([...base, [.21, .46], [.16, .82], [.25, .89], [.25, .935], [.185, .965], [.24, 1.15], [.31, 1.4], [.27, 1.46], [.12, 1.53], [0, 1.55]]), at(new RoundedBoxGeometry(.085, .3, .085, 3, .025), 0, 1.68, 0), at(new RoundedBoxGeometry(.24, .085, .085, 3, .025), 0, 1.7, 0)]),
     n: all([lathe([...base, [.24, .29], [0, .3]]), horse[0], ...ears]),
   };
+  for (const g of Object.values(GEO)) g.userData.fine = .7; // a coarser head would let the eyes come through at the back
   const eyeShape = new THREE.CapsuleGeometry(.05, .085, 6, 14), EYES = {};
   const eye = (p, yaw, pitch) => eyeShape.clone().applyMatrix4(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')), V(1, 1, .55)));
   for (const k of 'prbqk') { const [y, r, a, pi] = EYE[k]; EYES[k] = [y, all([-1, 1].map(s => eye(V(Math.sin(s * a) * (r - .014), 0, Math.cos(a) * (r - .014)), s * a, pi)))]; }
@@ -34,9 +35,9 @@ export function createPieces(world, model) {
     b: [mat({ color: '#262129', roughness: .3, clearcoat: .8, clearcoatRoughness: .18 }), new THREE.MeshBasicMaterial({ color: new THREE.Color('#5ff5e6').multiplyScalar(1.9) }), mat({ color: '#0d6f6b', roughness: .38, clearcoat: .7, clearcoatRoughness: .2 })],
   };
 
-  const pieces = [], crowd = []; // crowd = the taken ones beside the board, see life.js
+  const pieces = [], crowd = []; world.lite.casters = () => crowd.length ? [...pieces, ...crowd] : pieces; // crowd = the taken ones beside the board, see life.js
   function make(type, color, sq, taken = false) {
-    const root = new THREE.Group(), turn = new THREE.Group(), body = new THREE.Group(), [mb, me, mm] = M[color], mid = HEIGHT[type] / 2; root.add(turn); turn.add(body); turn.position.y = mid; body.position.y = -mid; turn.rotation.order = 'ZXY';
+    const root = new THREE.Group(), turn = new THREE.Group(), body = new THREE.Group(), [mb, me, mm] = M[color], mid = HEIGHT[type] / 2; root.userData.foot = true; root.add(turn); turn.add(body); turn.position.y = mid; body.position.y = -mid; turn.rotation.order = 'ZXY';
     world.add(GEO[type], mb, null, true, true, body);
     if (type === 'n') world.add(horse[2], mm, null, true, true, body);
     const eyes = world.add(EYES[type][1], me, V(0, EYES[type][0], 0), false, false, body);

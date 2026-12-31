@@ -1,6 +1,8 @@
 // Room, table, board, lights and camera. Same look as the videos (engine/wip/scene.js), rebuilt for real time.
 import * as THREE from 'three';
 import { createFrame } from './render.js';
+import { createLite } from './lite.js';
+import { firstLevel, createPace } from './pace.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -35,7 +37,7 @@ const mixed = (a, b, k) => new THREE.Color(a).lerp(new THREE.Color(b), k);
 export const merge = list => mergeGeometries(list.map(g => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }));
 
 export async function createWorld(canvas) {
-  const R = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); R.info.autoReset = true;
+  const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); R.info.autoReset = true; R.debug.checkShaderErrors = import.meta.env?.DEV && location.search === '?check'; // asking for errors makes the browser wait for every shader
   R.toneMapping = THREE.CustomToneMapping; R.toneMappingExposure = .92;
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene(), pm = new THREE.PMREMGenerator(R);
@@ -55,7 +57,9 @@ export async function createWorld(canvas) {
   }
   const gloss = { roughness: .2, clearcoat: .7, clearcoatRoughness: .1 }, fine = grain(150), M = {};
   const board = o => mat({ map: fine, bumpMap: fine, bumpScale: .35, ...gloss, ...o });
-  add(merge(tiles[0]), M.light = board({ color: '#ecd6a6' })); add(merge(tiles[1]), M.dark = board({ color: '#1f6f6c' }));
+  const tops = l => { const out = merge(l), flat = []; l.forEach(g => { const p = g.attributes.position, uv = g.attributes.uv; let a = 0, b = 0; for (let k = 0; k < p.count; k++) if (p.getY(k) > -.001) { if (p.getX(k) + p.getZ(k) < p.getX(a) + p.getZ(a) || p.getY(a) < -.001) a = k; if (p.getX(k) + p.getZ(k) > p.getX(b) + p.getZ(b) || p.getY(b) < -.001) b = k; } // two opposite corners give the grain of the whole tile
+    const q = new THREE.PlaneGeometry(.985, .985).rotateX(-Math.PI / 2).translate((p.getX(a) + p.getX(b)) / 2, 0, (p.getZ(a) + p.getZ(b)) / 2), t = q.attributes.uv, turn = l === tiles[1]; for (let k = 0; k < 4; k++) { const u = t.getX(k), v = t.getY(k); t.setXY(k, lerp(uv.getX(a), uv.getX(b), turn ? v : u), lerp(uv.getY(a), uv.getY(b), turn ? u : v)); } flat.push(q); }); out.userData.lite = merge(flat); return out; }; // the light way draws only the tops
+  add(tops(tiles[0]), M.light = board({ color: '#ecd6a6' })); add(tops(tiles[1]), M.dark = board({ color: '#1f6f6c' }));
   add(new RoundedBoxGeometry(9.5, .42, 9.5, 5, .1), M.frame = board({ color: '#3a2026', roughness: .26 }), V(0, -.235, 0), true);
   const rough = grain(260); rough.repeat.set(1, 1); const oak = M.table = mat({ color: '#a8442b', map: rough, bumpMap: rough, bumpScale: .8, roughness: .42, clearcoat: .35, clearcoatRoughness: .28 });
   add(new RoundedBoxGeometry(17, .46, 13.2, 4, .12), oak, V(0, -.68, .4), true);
@@ -70,18 +74,16 @@ export async function createWorld(canvas) {
   // letters: A-H left to right near the player, numbers on the left, 1 near the player
   await Promise.all([document.fonts.load('78px "Archivo Black"'), document.fonts.load('78px Anton')]);
   const names = [new THREE.Group(), new THREE.Group()]; scene.add(...names); names[1].visible = false; // the letters for White's side and for Black's
-  const label = (txt, x, z, ry, w, h, size, on = scene) => {
-    const cw = w > 1 ? 1024 : 128, ch = Math.round(cw * h / w);
-    const m = add(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex(cw, ch, g => { g.fillStyle = '#ffc56b'; g.font = `${size}px "Archivo Black"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, cw / 2, ch / 2); }), transparent: true, roughness: .35, metalness: .6, polygonOffset: true, polygonOffsetFactor: -2 }), V(x, -.018, z));
-    m.rotation.set(-Math.PI / 2, 0, ry); on.add(m);
-  };
-  for (let i = 0; i < 8; i++) for (const k of [0, 1]) { label('ABCDEFGH'[k ? 7 - i : i], i - 3.5, 4.36, 0, .42, .42, 95, names[k]); label('' + (k ? i + 1 : 8 - i), -4.36, i - 3.5, 0, .42, .42, 95, names[k]); }
-  label('PROMPT RIVALS', 4.37, 0, Math.PI / 2, 3.6, .46, 100);
+  { // all letters in one picture, one mesh for each side of the board
+    const at = new Map(), pic = tex(1024, 512, g => { g.fillStyle = '#ffc56b'; g.textAlign = 'center'; g.textBaseline = 'middle'; const write = (txt, x, y, w, h, size) => { g.font = `${size}px "Archivo Black"`; g.fillText(txt, x + w / 2, y + h / 2); at.set(txt, [x / 1024, 1 - (y + h) / 512, w / 1024, h / 512]); }; write('PROMPT RIVALS', 0, 0, 1024, 131, 100); [...'ABCDEFGH12345678'].forEach((c, i) => write(c, i % 8 * 128, 140 + (i >> 3) * 136, 128, 128, 95)); });
+    const gold = new THREE.MeshStandardMaterial({ map: pic, transparent: true, roughness: .35, metalness: .6, polygonOffset: true, polygonOffsetFactor: -2 }), label = (txt, x, z, ry, w, h) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, [u, v, a, b] = at.get(txt); for (let k = 0; k < 4; k++) uv.setXY(k, u + uv.getX(k) * a, v + uv.getY(k) * b); return g.rotateZ(ry).rotateX(-Math.PI / 2).translate(x, -.018, z); };
+    for (const k of [0, 1]) { const l = [label('PROMPT RIVALS', 4.37, 0, Math.PI / 2, 3.6, .46)]; for (let i = 0; i < 8; i++) l.push(label('ABCDEFGH'[k ? 7 - i : i], i - 3.5, 4.36, 0, .42, .42), label('' + (k ? i + 1 : 8 - i), -4.36, i - 3.5, 0, .42, .42)); names[k].add(add(merge(l), gold)); }
+  }
 
   // room: one colour per AI, with out-of-focus lamps
   const still = new THREE.Group(); scene.add(still); still.add(floor); // what stays with the camera when the table turns
   const sky = { lo: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, hi: { value: new THREE.Color() }, dim: { value: 1 } };
-  const heaven = add(new THREE.SphereGeometry(40, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: sky,
+  const heaven = add(new THREE.SphereGeometry(40, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: sky,
     vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `varying vec3 p;uniform vec3 lo,mid,hi;uniform float dim;void main(){float h=p.y*.5+.5;vec3 k=mix(lo,mid,smoothstep(.30,.56,h));k=mix(k,hi,smoothstep(.55,.95,h));gl_FragColor=vec4(k*dim,1.);
 #include <tonemapping_fragment>
@@ -97,6 +99,8 @@ export async function createWorld(canvas) {
 
   // colours of table, board, rug and room. They glide to the new ones
   const aimAt = new Map(); let gliding = 0;
+  let stale = true; // the light way needs no reflections: they are only made when somebody asks for them
+  function reflections() { if (!stale) return; stale = false; const n = pm.fromScene(studio, .02); scene.environment = n.texture; env?.dispose(); env = n; }
   /** t: { table, dark, light, wall, rim, accent } */
   function theme(t, now = false) {
     const put = (c, v) => aimAt.set(c, v instanceof THREE.Color ? v : new THREE.Color(v)), bright = (c, k) => new THREE.Color(c).multiplyScalar(k);
@@ -104,10 +108,10 @@ export async function createWorld(canvas) {
     put(M.rug.color, mixed(t.accent, t.wall, .35)); put(M.band.color, mixed('#e0a94a', t.light, .3)); put(M.core.color, mixed(t.dark, '#0a0608', .35));
     const w = new THREE.Color(t.wall), l = Math.max(w.r, w.g, w.b), v = w.clone().multiplyScalar(.24 / l).lerp(new THREE.Color(.075, .06, .06), .16); put(sky.mid.value, v); put(sky.lo.value, v.clone().multiplyScalar(.16)); put(sky.hi.value, mixed(v.clone().multiplyScalar(.4), t.rim, .08));
     lamps.forEach((s, i) => put(s.material.color, bright(i % 5 < 3 ? mixed('#ffa24a', t.rim, .15) : t.rim, 1.35))); put(sun.groundColor, mixed(t.wall, '#000000', .3)); put(rim.color, t.rim);
-    dome.material.uniforms.c.value.copy(w).multiplyScalar(.30 / l); strip.material.color.set(t.rim).multiplyScalar(4.5); const n = pm.fromScene(studio, .02); scene.environment = n.texture; env?.dispose(); env = n;
-    gliding = now ? 0 : 1.2; if (now) for (const [c, v] of aimAt) c.copy(v);
+    dome.material.uniforms.c.value.copy(w).multiplyScalar(.30 / l); strip.material.color.set(t.rim).multiplyScalar(4.5); lite.wall.copy(w).multiplyScalar(.30 / l); stale = true; if (picture.quality) reflections();
+    gliding = now ? 0 : 1.2; lite.stale(); if (now) for (const [c, v] of aimAt) c.copy(v);
   }
-  const glide = dt => { if (gliding > 0) { gliding -= dt; const k = 1 - Math.exp(-dt * 6); for (const [c, v] of aimAt) gliding > 0 ? c.lerp(v, k) : c.copy(v); } };
+  const glide = dt => { if (gliding > 0) { lite.stale(); gliding -= dt; const k = 1 - Math.exp(-dt * 6); for (const [c, v] of aimAt) gliding > 0 ? c.lerp(v, k) : c.copy(v); } };
 
   // camera: two views, both fitted so the whole board (and the mascot) is always inside the free area
   const cam = new THREE.PerspectiveCamera(38, 1, .5, 90), box = [], face = [], pair = [];
@@ -115,7 +119,7 @@ export async function createWorld(canvas) {
   for (const x of [-1.9, 1.9]) face.push(V(x, 6.1, -6.8));
   for (const x of [-2, 2]) for (const y of [2, 6.5]) for (const z of [-8.7, 8.7]) pair.push(V(x, y, z)); // both mascots, chairs a little cut
   const hero = []; for (const x of [-3.3, 3.3]) for (const [y, z] of [[7, -6.8], [0, -2.2]]) hero.push(V(x, y, z));
-  const picture = createFrame(R, scene, cam, phone ? 1 : 2);
+  const start = firstLevel(R, phone), picture = createFrame(R, scene, cam, start.quality), lite = createLite(R, scene, cam, { key, rim, sun }, !start.software);
   const safe = { top: 70, bottom: 110, left: 0, right: 0 }, views = {}, KEYS = ['yaw', 'pitch', 'd', 'ox', 'oy'];
   let near = false, W = 1, H = 1, mix = 0, want = 0, duel = false, dpr = 1, now = null; // now = the view on screen, it glides to the wanted one
   const aim = (yaw, pitch) => V(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
@@ -128,12 +132,12 @@ export async function createWorld(canvas) {
     // slide the picture so the content sits in the middle of the free area
     return { yaw, pitch, look, d: hi, ox: ((b[0] + b[1]) / 2 - (safe.left - safe.right) / W) * W / 2, oy: ((safe.bottom - safe.top) / H - (b[2] + b[3]) / 2) * H / 2 };
   }
-  let gfx = 'auto', again = false; const usual = picture.quality;
+  let gfx = 'auto', again = false, sharp = start.sharp; // sharp = how much of the usual resolution is left
   /** auto = goes down by itself on a slow device, low = no extras, high = everything, always */
-  function graphics(m) { gfx = m; picture.quality = m === 'low' ? 0 : m === 'high' ? 2 : usual; again = true; layout(); }
+  function graphics(m) { gfx = m; picture.quality = m === 'low' ? 0 : m === 'high' ? 2 : speed.level.quality; sharp = m === 'auto' ? speed.level.sharp : 1; again = true; layout(); if (picture.quality) reflections(); }
   function layout() {
     const resized = W !== innerWidth || H !== innerHeight || again; again = false; W = innerWidth; H = innerHeight;
-    if (resized) { dpr = Math.min(devicePixelRatio || 1, gfx === 'low' ? 1 : gfx === 'high' ? 2 : phone ? 1.75 : 1.5); R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); cam.aspect = W / H; cam.updateProjectionMatrix(); now = null; }
+    if (resized) { dpr = Math.min(devicePixelRatio || 1, gfx === 'high' ? 2 : phone && picture.quality ? 1.75 : 1.5) * sharp; R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); cam.aspect = W / H; cam.updateProjectionMatrix(); now = null; }
     const tall = clamp((H / (W - safe.left - safe.right) - .8) / .9);
     views.seat = fit(lerp(.66, .92, tall), V(0, .5, -1), [...box, ...face]);
     views.side = fit(lerp(.5, .78, tall), V(0, .6, 0), [...box, ...pair], lerp(1.2, .62, tall));
@@ -147,14 +151,14 @@ export async function createWorld(canvas) {
   function home() { orbit.yaw = Math.atan2(Math.sin(orbit.yaw), Math.cos(orbit.yaw)); goal.yaw = goal.pitch = 0; goal.zoom = 1; orbit.held = false; } // the short way round
   // the table and its mascot turn round while the camera stays: the camera goes round together with the lights, the lamps and the floor
   let turned = 0, turnedWas = 0; const UP = V(0, 1, 0);
-  let shake = 0; const kick = k => { if (!calm) shake = Math.min(1.6, shake + k); };
+  let shake = 0; const kick = k => { if (!calm && picture.quality) shake = Math.min(1.6, shake + k); };
   let film = null; // somebody else holds the camera (the podium): only layer 1 is seen, with the same sky, floor and lights
   still.traverse(o => o.layers.enable(1)); heaven.layers.enable(1);
   function place(t, dt) {
     glide(dt); shake *= Math.exp(-dt * 9);
     if (film) { film(cam, W, H, t, shake); still.rotation.y = scene.environmentRotation.y = 0; picture.spin = 0; heaven.position.copy(cam.position).multiplyScalar(Math.max(0, 1 - 30 / Math.max(30, cam.position.length()))); cam.updateMatrixWorld(); return; }
     mix += (want - mix) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - mix) < .001) mix = want;
-    const a = duel ? views.side : near ? views.face : views.seat, b = views.top, k = smooth(mix), e = now ? 1 - Math.exp(-dt * 7) : 1, sway = calm || !api.sways ? 0 : (1 - k) * .012;
+    const a = duel ? views.side : near ? views.face : views.seat, b = views.top, k = smooth(mix), e = now ? 1 - Math.exp(-dt * 7) : 1, sway = calm || !api.sways || !picture.quality ? 0 : (1 - k) * .012;
     now ||= { look: V(0, 0, 0), yaw: 0, pitch: 0, d: 0, ox: 0, oy: 0 };
     for (const n of KEYS) now[n] += (lerp(a[n], b[n], k) - now[n]) * e; now.look.lerp(a.look.clone().lerp(b.look, k), e);
     const f = 1 - Math.exp(-dt * (orbit.held ? 26 : 7)); for (const n in goal) orbit[n] += (goal[n] - orbit[n]) * f;
@@ -162,16 +166,18 @@ export async function createWorld(canvas) {
     still.rotation.y = scene.environmentRotation.y = turned; picture.spin = clamp((turned - turnedWas) / Math.max(dt, .004) * .03, -.75, .75); turnedWas = turned;
     cam.position.copy(at).addScaledVector(aim(now.yaw + orbit.yaw + turned, clamp(now.pitch + orbit.pitch, LOW, HIGH)), now.d * orbit.zoom); cam.lookAt(at);
     cam.position.x += Math.sin(t * .45) * sway * 14; cam.rotateY(Math.sin(t * .45) * sway * .8); if (shake > .01) { cam.position.y += Math.sin(t * 83) * .09 * shake; cam.position.x += Math.sin(t * 67 + 1) * .07 * shake; }
-    heaven.position.copy(cam.position).multiplyScalar(Math.max(0, 1 - 30 / Math.max(30, cam.position.length()))); // on a tall phone the camera stands far off: the sky comes along
+    if (turned) lite.stale(); heaven.position.copy(cam.position).multiplyScalar(Math.max(0, 1 - 30 / Math.max(30, cam.position.length()))); // on a tall phone the camera stands far off: the sky comes along
     cam.setViewOffset(W, H, now.ox, now.oy, W, H); cam.updateMatrixWorld();
   }
-  // slow device: lower the resolution step by step instead of dropping frames
   // shadows are redrawn every frame only while a piece moves; breathing does not need it
-  let slow = 0, quiet = 0;
-  function pace(dt) { if (gfx !== 'auto') return; slow = dt > .03 && dt < .3 ? slow + 1 : Math.max(0, slow - 1); if (slow > 14 && picture.quality > (dpr > 1.1 ? 1 : 0)) { picture.quality--; slow = 0; } else if (slow > 14 && dpr > .9) { dpr = Math.max(.9, dpr * .8); R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); slow = 0; } }
+  let quiet = 0; const speed = createPace(start, l => { if (gfx !== 'auto') return; picture.quality = l.quality; sharp = l.sharp; again = true; const keep = now; layout(); now = keep; if (l.quality) reflections(); }), pace = dt => speed.pace(dt, gfx === 'auto');
   const toScreen = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * H }; };
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(V(0, 1, 0), 0);
   const toBoard = (x, y) => { ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, 1 - y / H * 2), cam); return ray.ray.intersectPlane(plane, V(0, 0, 0)); };
-  const api = { sways: true, graphics, lights: { key, sun, rim, sky: sky.dim, lamps: k => { for (const s of lamps) s.material.opacity = s.userData.o * k; } }, film: f => { film = f; now = null; cam.layers.set(f ? 1 : 0); }, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, draw: (moving = true) => { if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
+  for (const o of scene.children) if (o !== picture.glass) lite.room.add(o); // so far there is only the room
+  { const box = (w, h, d, y, z = 0) => new THREE.BoxGeometry(w, h, d).translate(0, y, z), l = [box(8, .1, 8, -.051), box(9.5, .42, 9.5, -.235), box(17, .46, 13.2, -.68, .4)]; for (const x of [-7.5, 7.5]) for (const z of [-5.2, 6]) l.push(new THREE.CylinderGeometry(.36, .2, FLOOR * -1 - .9, 10).translate(x, (FLOOR - .9) / 2, z)); lite.blocks = merge(l); }
+  /** Gets a body ready before it is seen: shapes for the light way, shaders for the full one */
+  const prepare = all => { if (picture.quality) R.compileAsync(all, cam, scene).catch(() => {}); else lite.prepare(all); };
+  const api = { sways: true, prepare, get light() { return !picture.quality; }, graphics, lights: { key, sun, rim, sky: sky.dim, lamps: k => { for (const s of lamps) s.material.opacity = s.userData.o * k; } }, film: f => { film = f; now = null; cam.layers.set(f ? 1 : 0); }, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; lite.stale(); }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, lite, speed, reflections, draw: (moving = true) => { if (!picture.quality && lite.ready) { R.shadowMap.enabled = false; picture.glass.visible = false; lite.draw(); picture.draw.info = lite.info; return; } R.shadowMap.enabled = true; lite.off(); if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
   return api;
 }

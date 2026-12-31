@@ -51,10 +51,12 @@ export const person = id => { const k = isYou(id) ? id : FIRST; LOOK[k] ||= look
 /** A real AI that joins a room gets the body that belongs to it. */
 export const bodyFor = name => [[/gemini|google/i, 'gemini'], [/gpt|openai|codex/i, 'chatgpt'], [/muse|meta|llama/i, 'muse'], [/kimi|moonshot/i, 'kimi'], [/deep\s*seek/i, 'deepseek'], [/grok|xai/i, 'grok'], [/glm|z\.?ai|zhipu/i, 'glm'], [/qwen|alibaba/i, 'qwen']].find(([r]) => r.test(name))?.[1] || 'claude';
 
-const RB = (w, h, d, r = .08) => new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), SP = (r, a = 24, b = 16) => new THREE.SphereGeometry(r, a, b), CY = (a, b, h, n = 32) => new THREE.CylinderGeometry(a, b, h, n), TO = (r, t, a = 14, b = 44) => new THREE.TorusGeometry(r, t, a, b);
+const RB = (w, h, d, r = .08) => new RoundedBoxGeometry(w, h, d, r <= .035 ? 1 : r <= .1 ? 2 : 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), SP = (r, a = 24, b = 16) => new THREE.SphereGeometry(r, a, b), CY = (a, b, h, n = 32) => new THREE.CylinderGeometry(a, b, h, n), TO = (r, t, a = 14, b = 44) => new THREE.TorusGeometry(r, t, a, b);
 const mt = (c, r = .55, o = {}) => mat({ color: c, roughness: r, clearcoat: .25, clearcoatRoughness: .4, ...o });
 const glow = (c, k = 1.5) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
-const paint = (m, code) => { // colour by place on the model, like in the videos
+const step = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+/** colour by place on the model, like in the videos. at = the same for the light way, which paints corners: (x, y, z, own colour) => [r, g, b] */
+const paint = (m, code, at) => { m.userData.paint = at;
   m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <color_fragment>', code); };
   m.customProgramCacheKey = () => code; return m;
 };
@@ -74,8 +76,8 @@ export function dress(id, T) {
   } else { g = new THREE.ExtrudeGeometry(paths.flatMap(p => p.toShapes()), { depth: 3.6, bevelEnabled: true, bevelThickness: .55, bevelSize: .32, bevelOffset: -.2, bevelSegments: 5, curveSegments: 18 }); g.scale(1, -1, -1); }
   g.computeBoundingBox(); let b = g.boundingBox; const c = b.getCenter(V(0, 0, 0)), k = look.size / Math.max(b.max.x - b.min.x, b.max.y - b.min.y);
   g.translate(-c.x, -c.y, -c.z); g.scale(k, k, k); g.computeBoundingBox(); b = g.boundingBox;
-  if (id.startsWith('gemini')) paint(skin, 'vec3 gc=vec3(.03,.24,1.);gc=mix(gc,vec3(.95,.06,.05),smoothstep(.15,.8,vO.y));gc=mix(gc,vec3(1.,.55,.02),smoothstep(.1,.8,-vO.x));gc=mix(gc,vec3(.03,.55,.16),smoothstep(.15,.85,-vO.y));diffuseColor.rgb=gc;');
-  if (id === 'kimi') paint(skin, 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0,.16,1.),step(.505,vO.x)*step(.54,vO.y));');
+  if (id.startsWith('gemini')) paint(skin, 'vec3 gc=vec3(.03,.24,1.);gc=mix(gc,vec3(.95,.06,.05),smoothstep(.15,.8,vO.y));gc=mix(gc,vec3(1.,.55,.02),smoothstep(.1,.8,-vO.x));gc=mix(gc,vec3(.03,.55,.16),smoothstep(.15,.85,-vO.y));diffuseColor.rgb=gc;', (x, y) => [[.95, .06, .05, step(.15, .8, y)], [1, .55, .02, step(.1, .8, -x)], [.03, .55, .16, step(.15, .85, -y)]].reduce((c, [r, g, b, k]) => [lerp(c[0], r, k), lerp(c[1], g, k), lerp(c[2], b, k)], [.03, .24, 1]));
+  if (id === 'kimi') paint(skin, 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0,.16,1.),step(.505,vO.x)*step(.54,vO.y));', (x, y, z, c) => x > .505 && y > .54 ? [0, .16, 1] : [c.r, c.g, c.b]);
   face = put(g, look.side ? [skin, mat({ color: look.side, metalness: .55, roughness: .25, clearcoat: .7 })] : skin, 0, -1.10 - b.min.y, 0, head);
   const top = face.position.y + b.max.y, front = b.max.z;
 
@@ -88,13 +90,13 @@ export function dress(id, T) {
     const sg = new THREE.ExtrudeGeometry(star, { depth: .07, bevelEnabled: true, bevelThickness: .03, bevelSize: .04, bevelSegments: 4 }), yellow = mat({ color: '#ffb81f', roughness: .2, clearcoat: 1 }), dark = mat({ color: '#140a24', roughness: .05, clearcoat: 1 }), specs = new THREE.Group(); specs.position.set(0, face.position.y + .08, front + .05); head.add(specs);
     for (const q of [-1, 1]) { put(sg, yellow, q * .5, 0, 0, specs, 0, 0, q * .12); put(sg, dark, q * .5, 0, .05, specs, 0, 0, q * .12).scale.set(.72, .72, 1); }
     put(new THREE.CapsuleGeometry(.035, .18, 4, 10), yellow, 0, .06, .04, specs, 0, 0, Math.PI / 2);
-    const tufts = [[], []];
+    const tufts = [[], []], rough = [[], []]; // rough = the same balls with fewer corners, for the light way to draw
     for (let i = 0; i < 150; i++) {
       const u = i / 150, a = -2.5 + u * 5, m = new THREE.Matrix4(); let p = V(Math.sin(a) * .62, -1.22 + .16 * Math.cos(a), Math.cos(a) * .5 - .02);
       if (u < .2) p = V(-.40 - .06 * Math.sin(u * 30), -1.3 - (.2 - u) * 5.2, .46); if (u > .8) p = V(.40 + .06 * Math.sin(u * 30), -1.3 - (u - .8) * 5.2, .46);
-      p.add(V((rnd() - .5) * .12, (rnd() - .5) * .12, (rnd() - .5) * .12)); m.compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, 0)), V(1, 1, 1)); tufts[i % 2].push(new THREE.IcosahedronGeometry(.15 + rnd() * .07, 2).applyMatrix4(m));
+      p.add(V((rnd() - .5) * .12, (rnd() - .5) * .12, (rnd() - .5) * .12)); m.compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, 0)), V(1, 1, 1)); const size = .15 + rnd() * .07; tufts[i % 2].push(new THREE.IcosahedronGeometry(size, 2).applyMatrix4(m)); rough[i % 2].push(new THREE.IcosahedronGeometry(size * 1.05, 1).applyMatrix4(m));
     }
-    ['#22d6b8', '#17b89d'].forEach((col, i) => T.add(merge(tufts[i]), mat({ color: col, roughness: .95, sheen: 1, sheenRoughness: .5, sheenColor: new THREE.Color('#aaffee') }), body));
+    ['#22d6b8', '#17b89d'].forEach((col, i) => T.add(Object.assign(merge(tufts[i]), { userData: { lite: merge(rough[i]) } }), mat({ color: col, roughness: .95, sheen: 1, sheenRoughness: .5, sheenColor: new THREE.Color('#aaffee') }), body));
     S(new THREE.SphereGeometry(1.57, 56, 36, 0, Math.PI * 2, Math.PI * .46, Math.PI * .54), mt('#ff2f8e', .3, { clearcoat: .9, side: THREE.DoubleSide }), 0, 2.47, -.36, 1.15).castShadow = false;
     S(CY(.72, .66, .34, 40), mt('#ffd23e', .7), 0, 1.0, -.02); S(CY(.09, .12, .86, 20), silver, 0, .5, -.2); S(CY(.85, .95, .1, 48), silver, 0, .05, -.2);
     const disco = S(new THREE.IcosahedronGeometry(.42, 3), new THREE.MeshStandardMaterial({ color: '#e6ecff', metalness: 1, roughness: .12, flatShading: true }), 2.2, 5.0, -1.3); disco.castShadow = false; S(CY(.012, .012, 4, 8), silver, 2.2, 7.4, -1.3); anim.push(t => { disco.rotation.y = t * (calm ? .1 : .7); });

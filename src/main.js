@@ -61,14 +61,15 @@ async function swap(id, colours, half) { // half = called at the moment nobody c
   wanted = id; coat = colours; if (turning) return; if (calm || !mascot || document.hidden) { sit(id, null, coat); half?.(); return; }
   const n = turnId, now = () => mascot === cast[wanted + 'b'] && dressed === wanted; turning = true;
   while (!now()) {
-    const pos = f => rankOf(houseOf(f)) + (+(f.split(':')[1] ?? 3)) / 10, from = mascot === cast[dressed + 'b'] ? pos(dressed) : 0, way = pos(wanted) >= from ? 1 : -1; cast[wanted + 'b'] ||= createMascot(world, model, wanted); cast[wanted + 'b'].show(false); play('whoosh'); let done = false;
+    const pos = f => rankOf(houseOf(f)) + (+(f.split(':')[1] ?? 3)) / 10, from = mascot === cast[dressed + 'b'] ? pos(dressed) : 0, way = pos(wanted) >= from ? 1 : -1; if (!cast[wanted + 'b']) { cast[wanted + 'b'] = createMascot(world, model, wanted); world.prepare(cast[wanted + 'b'].all); } cast[wanted + 'b'].show(false); play('whoosh'); let done = false;
     await tween(1.05, x => { world.whirl(way * Math.PI * 2 * (x * x * x * (x * (6 * x - 15) + 10))); if (x >= .5 && !done) { done = true; sit(wanted, null, coat); mascot.set('idle'); half?.(); } if (x === 1) world.whirl(0); }); if (n !== turnId) return;
   }
   turning = false;
 }
 function stopTurning() { turning = false; wanted = null; world.whirl(0); }
 let building = 0; function buildAll() { // the others are made one by one while the card is open, so the first spin does not stutter
-  clearTimeout(building); building = setTimeout(() => { const id = RANK.map(id => sel.mode === 'story' ? id : modelOf(id, sel.tier)).find(id => !cast[id + 'b']); if (!id || document.body.dataset.screen === 'play') return; if (!turning) { cast[id + 'b'] = createMascot(world, model, id); cast[id + 'b'].show(false); } buildAll(); }, 260);
+  if (world.light) return; // on a weak device each is made when it is needed
+  clearTimeout(building); building = setTimeout(() => { const id = RANK.map(id => sel.mode === 'story' ? id : modelOf(id, sel.tier)).find(id => !cast[id + 'b']); if (!id || document.body.dataset.screen === 'play') return; if (!turning) { cast[id + 'b'] = createMascot(world, model, id); cast[id + 'b'].show(false); world.prepare(cast[id + 'b'].all); } buildAll(); }, 260);
 }
 let dressed = null, dress = 0; // which AI and which of its colour sets
 function paintRoom(id, n = Math.random() * 3 | 0) { const l = LOOK[id], [table, dark, light] = l.sets[n]; world.theme({ table, dark, light, wall: l.wall, rim: l.rim, accent: l.vest }, dressed === null); dressed = id; dress = n; }
@@ -425,7 +426,7 @@ const MODE = { story: ['Story', 'Story'], free: ['Bebas', 'Free play'], agents: 
 function dressUp() { sides = sidesOf(); sit(opp().foe, duel() ? sides.w.foe : null); plate(); }
 function plate() { const e = $('foe'); e.className = duel() ? 'two' : ''; document.body.classList.toggle('duel', duel()); const o = opp(); e.style.setProperty('--c', tint(o.foe)); e.firstElementChild.replaceChildren(avatar(o.foe)); e.querySelector('b').textContent = duel() ? online() ? room.label : t('Nonton', 'Watching') : o.name; e.querySelector('span').textContent = duel() ? '' : online() ? room.label : o.kind === 'bot' ? `ELO ${game.elo}` : ''; }
 let standing = 0; // seconds this mascot has been on the title. After five of them the table turns and a random other one sits there
-function parade(dt) { if (turning || document.body.dataset.screen !== 'title') { standing = 0; return; } standing += dt; if (standing > 5) { const l = RANK.filter(id => id !== dressed); swap(l[Math.random() * l.length | 0]); } }
+function parade(dt) { if (turning || world.speed.at > 4 || document.body.dataset.screen !== 'title') { standing = 0; return; } standing += dt; if (standing > 5) { const l = RANK.filter(id => id !== dressed); swap(l[Math.random() * l.length | 0]); } }
 function endCeremony() { if (!honours) return; honours = null; ceremony(null); }
 function title() { // the first screen, and where "Menu" leads; the game underneath stays as it is
   arena?.away(); reset(); leaveOnline(); started = false; trying++; sides = sidesOf(); if (dressed) sit(dressed); else sit(sides.b.foe, null, game.dress); world.setNear(false); sync(new Chess()); standing = 0; buildAll();
@@ -488,7 +489,7 @@ function drawRecord() {
   const a = $('record'), on = sel.mode === 'free', open = on && panelOpen(), id = modelOf(sel.foe, sel.tier), x = records[id], b = a.lastElementChild; a.hidden = !on; a.classList.toggle('open', open); $('recordTab').setAttribute('aria-expanded', open); b.inert = !open; if (!on) return;
   const cell = (n, w) => { const d = el('div'); d.append(el('dd', n), el('dt', w)); return d; }, stamp = el('p', beat(id) ? t('Tumbang', 'Beaten') : x ? t('Belum tumbang', 'Not beaten yet') : t('Belum pernah lawan', 'Never played'), beat(id) ? 'stamp' : 'none'), dl = el('dl'), none = '-';
   dl.append(cell(x ? `${x.w}-${x.d}-${x.l}` : '0-0-0', t('Menang, seri, kalah', 'Won, drawn, lost')), cell(x?.secs ? long(x.secs) : none, t('Menang tercepet', 'Fastest win')), cell(x?.moves || none, t('Langkah paling dikit', 'Fewest moves')), cell(x?.turns ? `${dot(pace(x.think, x.turns))}${t(' dtk', ' s')}` : none, t('Lu mikir per jalan', 'Your time a move')), cell(x?.best || none, t('Menang beruntun', 'Wins in a row')));
-  const all = el('ul'); for (const [k, name] of ['Easy', 'Normal', 'Hard'].entries()) { const n = RANK.filter(f => beat(modelOf(f, k))).length, li = el('li'), bar = el('i'); bar.append(...RANK.toReversed().map(f => { const s = el('s'); if (beat(modelOf(f, k))) s.className = 'on'; return s; })); li.append(el('b', name), bar, el('span', `${n}/9`)); all.append(li); }
+  const all = el('ul'); for (const [k, name] of ['Easy', 'Normal', 'Hard'].entries()) { const n = RANK.filter(f => beat(modelOf(f, k))).length, li = el('li'), bar = el('i'); bar.append(...RANK.slice().reverse().map(f => { const s = el('s'); if (beat(modelOf(f, k))) s.className = 'on'; return s; })); li.append(el('b', name), bar, el('span', `${n}/9`)); all.append(li); }
   b.replaceChildren(el('h3', t('Rekor lu', 'Your record')), stamp, ...(x ? [dl] : []), el('h3', t('Udah tumbang', 'Beaten so far')), all);
 }
 $('recordTab').onclick = () => { panel = !panelOpen(); keep(PANEL, null); try { localStorage.setItem(PANEL, JSON.stringify(panel)); } catch { /* private mode */ } play('tick'); drawRecord(); measure(); };
@@ -617,15 +618,15 @@ let last = performance.now(), clock = 0, manual = false;
 function tick(raw, draw = true) {
   const dt = clamp(raw, 0, .05); clock += dt; // the first frame can carry a time from before the page finished loading
   for (const r of [...runs]) { if (!runs.has(r)) continue; r.x += dt; const x = Math.min(1, r.x / r.dur); r.fn(x); if (x === 1) { runs.delete(r); r.res(); } }
-  if (document.body.dataset.screen === 'title' && !toured && !calm) { const w = wide.matches; world.goal.yaw = Math.sin(clock * .22) * (w ? .5 : .28); world.goal.pitch = -.2; world.goal.zoom = w ? .94 : 1.08; }
-  if (ended && life.party && !toured && !calm) { world.goal.yaw = .2 * Math.sin(clock * .5); world.goal.zoom = 1.04; }
+  if (document.body.dataset.screen === 'title' && !toured && !calm) { const w = wide.matches; world.goal.yaw = world.light ? .22 : Math.sin(clock * .22) * (w ? .5 : .28); world.goal.pitch = -.2; world.goal.zoom = w ? .94 : 1.08; }
+  if (ended && life.party && !toured && !calm && !world.light) { world.goal.yaw = .2 * Math.sin(clock * .5); world.goal.zoom = 1.04; }
   // two mascots turn a little to the one who watches
   if (!calm) parade(dt); tease(dt); const two = started && duel(); mascot.update(clock, dt, focus || (two ? V(5.5, 1.5, -1) : V(0, 0, 3))); if (seats[mine] !== mascot) seats[mine]?.update(clock + 2.3, dt, focus || V(5.5, 1.5, 1)); life.update(clock, dt, focus); set.update(clock, dt, focus); marks.update(clock, dt, s => HEIGHT[pieceAt(s)?.type]); gags.update(dt); podium.update(clock, dt);
   if (started && !ended && game.spent && !room && document.body.dataset.screen === 'play') { const s = Math.min(raw, 1); game.spent.all += s; if (myTurn()) game.spent.me += s; }
   runClock(Math.min(raw, 1)); world.place(clock, dt); if (draw) world.draw(runs.size > 0 || life.moving || !!drag || !!picked);
 }
 let drawn = false;
-function frame(now) { requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (manual) return; tick(raw); world.pace(raw); if (!drawn) { drawn = true; document.body.classList.add('ready'); } }
+function frame(now) { requestAnimationFrame(frame); if (!manual && !world.speed.due(now)) return; const raw = (now - last) / 1000; last = now; if (manual) return; tick(raw); world.pace(raw); if (!drawn) { drawn = true; document.body.classList.add('ready'); } }
 requestAnimationFrame(frame);
 // test hooks, only on the local dev server: a background tab gets no frames, so the test drives the clock itself
 if (import.meta.env.DEV) window.__test = { musicNow,

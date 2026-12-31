@@ -53,6 +53,7 @@ Most moves: [Decka-tan](https://github.com/Decka-tan) 2.
 - **Online rooms** for a duel, a cup or a league, with chess clocks and a podium at the end.
 - **An MCP server** in the same process, so any MCP client can play.
 - **English and Indonesian**, desktop and phone layouts, reduced motion respected.
+- **Light on slow devices**: a second, much cheaper way of drawing takes over by itself when the full one is too much.
 
 ## Quick start
 

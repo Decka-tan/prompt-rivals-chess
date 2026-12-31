@@ -36,7 +36,7 @@ export function createPodium(world, model, pieces, on) {
 
   /** The body of a player on the stage: standing, without its chair. Two players can wear the same face, so n tells them apart */
   function body(id, n) {
-    const key = `${id}#${n}`; if (cast.has(key)) return cast.get(key); const m = createMascot(world, model, id), g = new THREE.Group(), l = m.twin ? [m, m.twin] : [m]; g.scale.setScalar(m.twin ? .76 : 1);
+    const key = `${id}#${n}`; if (cast.has(key)) return cast.get(key); const m = createMascot(world, model, id), g = new THREE.Group(), l = m.twin ? [m, m.twin] : [m]; for (const x of l) world.prepare(x.all); g.scale.setScalar(m.twin ? .76 : 1);
     l.forEach((b, i) => { for (const o of b.all.children) if (o !== b.root) o.visible = false; b.all.position.set(l.length > 1 ? (i ? 2.05 : -2.05) : 0, -FLOOR, 7.1); g.add(b.all); b.stand(true); }); const one = { m, g }; cast.set(key, one); return one;
   }
   const medal = i => { const g = new THREE.Group(), cloth = mat({ color: ['#c8102e', '#2f4fc4', '#2f8f5a'][i], roughness: .8 }); for (const s of [-1, 1]) { const r = world.add(new THREE.BoxGeometry(.085, .78, .02), cloth, V(s * .17, .34, -.05), true, true, g); r.rotation.set(-.22, 0, -s * .46); } const d = world.add(new THREE.CylinderGeometry(.19, .19, .05, 36), METAL[i], V(0, -.08, .03), true, true, g); d.rotation.x = Math.PI / 2; g.position.set(0, -1.98, .74); return g; };
@@ -44,10 +44,10 @@ export function createPodium(world, model, pieces, on) {
   function start(list, still = false) {
     end(); if (!blocks) build(); const seen = {}; const s = world.lights; saved = { key: s.key.intensity, sun: s.sun.intensity, rim: s.rim.intensity, env: world.scene.environmentIntensity, fov: world.cam.fov };
     live = { t: still ? CUE.end : 0, still, over: still, done: 0, who: list.map((p, i) => { seen[p.id] = (seen[p.id] ?? -1) + 1; const b = body(p.id, seen[p.id]); blocks[i].g.add(b.g); b.g.position.set(0, .04, .1); blocks[i].m.color.set(p.color).multiplyScalar(.7); if (i) { b.medal = medal(i); b.m.root.children[0].add(b.medal); } else { trophy.position.set(0, .27, .13); trophy.rotation.set(0, 0, -Math.PI / 2); trophy.position.x = -.12; b.m.palm.add(trophy); } b.m.set('idle'); return b; }) };
-    bits.l.length = 0; world.scene.add(stage); stage.traverse(o => o.layers.set(1)); world.film(film); for (const b of beams) b.k = 0; if (still) shoot(.5); update(0, 0); try { world.R.compile(world.scene, world.cam); } catch { /* only to be ready earlier */ }
+    bits.l.length = 0; world.scene.add(stage); stage.traverse(o => o.layers.set(1)); world.film(film); for (const b of beams) b.k = 0; world.lite.spots = beams.map(b => b.l); if (still) shoot(.5); update(0, 0); if (!world.light) try { world.R.compile(world.scene, world.cam); } catch { /* only to be ready earlier */ }
   }
   function end() {
-    if (!live) return; for (const b of live.who) { b.medal?.removeFromParent(); b.medal = null; b.g.removeFromParent(); } trophy.removeFromParent(); live = null; stage.removeFromParent(); world.film(null); const s = world.lights; s.key.intensity = saved.key; s.sun.intensity = saved.sun; s.rim.intensity = saved.rim; s.sky.value = 1; s.lamps(1); world.scene.environmentIntensity = saved.env; world.cam.fov = saved.fov; world.cam.updateProjectionMatrix();
+    if (!live) return; for (const b of live.who) { b.medal?.removeFromParent(); b.medal = null; b.g.removeFromParent(); } trophy.removeFromParent(); live = null; stage.removeFromParent(); world.film(null); world.lite.spots = null; const s = world.lights; s.key.intensity = saved.key; s.sun.intensity = saved.sun; s.rim.intensity = saved.rim; s.sky.value = 1; s.lamps(1); world.scene.environmentIntensity = saved.env; world.cam.fov = saved.fov; world.cam.updateProjectionMatrix();
   }
   const skip = () => { if (live && !live.over) { live.t = CUE.end; for (const b of blocks) b.g.visible = true; if (!bits.l.length) shoot(.6); } };
 
