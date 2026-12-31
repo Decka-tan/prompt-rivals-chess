@@ -1,14 +1,23 @@
 {
  "game": 1,
  "boss": "qwen",
- "moves": [],
- "by": [],
+ "moves": [
+  "e2e4",
+  "b8c6"
+ ],
+ "by": [
+  "Decka-tan"
+ ],
  "beaten": [],
  "score": {
   "won": 0,
   "drawn": 0,
   "lost": 0
  },
- "people": {},
- "last": null
+ "people": {
+  "Decka-tan": 1
+ },
+ "last": {
+  "say": "Trade it for an orange?"
+ }
 }
