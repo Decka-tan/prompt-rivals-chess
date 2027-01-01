@@ -254,7 +254,7 @@ function tease(dt) { // the one who waits: while the player thinks, on the menus
 }
 let talkTimer = 0;
 function talk(s, c = 'b') { // c = whose words
-  clearTimeout(talkTimer); const e = $('talk'); e.textContent = s && duel() ? `${sides[c].name}: ${s}` : s; e.hidden = !s; e.className = s && duel() ? c : ''; if (s) talkTimer = setTimeout(() => talk(''), duel() ? 14000 : room ? 7000 : 3200);
+  clearTimeout(talkTimer); const e = $('talk'); e.textContent = s; e.hidden = !s; e.className = s && duel() ? c : ''; if (s) talkTimer = setTimeout(() => talk(''), duel() ? 14000 : room ? 7000 : 3200);
 }
 const versus = createVersus(world, set.M, { thud: n => { play('knock'); if (n) play('boom'); world.kick(.5); }, whoosh: () => play('whoosh'), part: (p, moving) => { const e = $('faceoff'); e.dataset.part = p || ''; document.body.classList.toggle('versus', !!p && p !== 'both' || !!moving); } });
 const director = createDirector(world, seats, () => started && duel() && !toured && document.body.dataset.screen === 'play' && $('view').getAttribute('aria-pressed') !== 'true', versus);
@@ -284,7 +284,7 @@ async function think(c, prev, sent) {
   if (id !== turnId || !r) return;
   const from = r.move.slice(0, 2), to = r.move.slice(2, 4), told = room && kind === 'bot' ? room.move(r.move, chess.history().length) : null; told?.catch(() => {});
   mind(null); const show = r.line && duel() && !online(); if (show && !quick && clock < hush) { await wait(hush - clock); if (id !== turnId) return; } // the other one finishes first
-  if (r.line) talk(r.line, c); if (show) { const n = chess.history().length, secs = room.replay?.secs?.[n] ?? clamp(.8 + r.line.length * .055, 1.6, 12); hush = quick ? 0 : clock + secs + .25; wait(secs + .15).then(() => { if (id === turnId && $('talk').textContent.endsWith(r.line)) talk(''); }); if (!quick) { director.speak(c); room.replay?.onSay?.(n, clock); await wait(Math.max(secs * .55, secs - 2.6)); } if (id !== turnId) return; } // the hand goes out while he is still talking
+  if (r.line) talk(r.line, c); if (show) { const n = chess.history().length, secs = room.replay?.secs?.[n] ?? clamp(.8 + r.line.length * .055, 1.6, 12); hush = quick ? 0 : clock + secs + .25; wait(secs + .15).then(() => { if (id === turnId && $('talk').textContent.endsWith(r.line)) talk(''); }); if (!quick) { me.set('say'); director.speak(c); room.replay?.onSay?.(n, clock); await wait(Math.max(secs * .55, secs - 2.6)); } if (id !== turnId) return; } // the hand goes out while he is still talking
   if (!me.plan(squarePos(from).setY(1), squarePos(to).setY(1))) { me.set('point', squarePos(to)); await wait(.3); if (id !== turnId) return; } // too far to grab: he points and it walks
   rush = quick; const m = await commit({ from, to, promotion: r.move[4] }); rush = false; if (!m || ended) return;
   if (m.captured) me.won(set.prop(m.captured, other(c))); me.set(m.captured === 'q' ? 'cheer' : m.captured ? 'show' : 'idle'); if (m.captured) quip('take'); else if (chess.inCheck()) quip('check');

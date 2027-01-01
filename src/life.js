@@ -76,7 +76,7 @@ export function createLife(world, set, gags, play) {
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; cards.set(txt, c = { t, a: w / h }); if (cards.size > 90) { const k = cards.keys().next().value; if (!bubbles.some(b => b.txt === k)) { cards.get(k).t.dispose(); cards.delete(k); } } return c;
   }
   function say(s, what, dur = 1.7, most = 3) {
-    const txt = word(SAY[what] ? one(SAY[what]) : what), live = bubbles.filter(b => b.s); if (s.gone || live.filter(b => b.s !== s && b.s.color === s.color).length >= most || live.some(b => b.s !== s && b.txt === txt)) return;
+    const txt = word(SAY[what] ? one(SAY[what]) : what), live = bubbles.filter(b => b.s); if (s.gone || document.body.classList.contains('duel') /* the two players talk, the pieces keep quiet */ || live.filter(b => b.s !== s && b.s.color === s.color).length >= most || live.some(b => b.s !== s && b.txt === txt)) return;
     const b = live.find(b => b.s === s) || bubbles.find(b => !b.s) || (() => { const o = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false })); o.renderOrder = 9; o.center.set(.5, 0); world.scene.add(o); const b = { o }; bubbles.push(b); return b; })();
     const c = card(txt); Object.assign(b, { s, txt, a: c.a, t: 0, dur }); b.o.material.map = c.t; b.o.material.needsUpdate = true;
   }

@@ -140,8 +140,8 @@ export function createMascot(world, model, id, flip = false) {
 
   let trophy = null; const won = o => { if (trophy) all.remove(trophy); trophy = o; if (o) { o.visible = false; all.add(o); } };
   let tall = false; // standing on the podium instead of sitting at the table
-  let mood = 'idle', since = 0, target = null; const H = { yaw: 0, pit: .1, rol: 0, y: 0, lean: 0 };
-  function set(m, at = null) { if (m !== mood) since = 0; mood = m; target = at && near(at); if (twin) twin.set(m === 'point' || m === 'show' || m === 'think' ? 'watch' : m); }
+  let mood = 'idle', since = 0, target = null, gab = 0; const H = { yaw: 0, pit: .1, rol: 0, y: 0, lean: 0 };
+  function set(m, at = null) { if (m !== mood) since = 0; if (m === 'say') gab += 2; mood = m; target = at && near(at); if (twin) twin.set(m === 'point' || m === 'show' || m === 'think' ? 'watch' : m); }
   function update(t, dt, focus) {
     since += dt; if (since > LASTS[mood]) set('idle');
     const A = calm ? .25 : 1, f = target || (focus && near(focus)), wave = (hz, ph = 0) => Math.sin(since * hz * 6.283 + ph);
@@ -167,6 +167,15 @@ export function createMascot(world, model, id, flip = false) {
     if (mood === 'watch') { L = pose(POSE.watch, { w: [.16, -1.36 + .03 * wave(1.5), .92] }); pit += .46; yaw -= .1; } // looks at his wrist
     if (mood === 'clap') { const v = .10 + .20 * Math.abs(wave(1.6)); R = L = pose(POSE.clap, { w: [v, -1.32, .98] }); rol += .08; pit += .05; fast = 26; } // slow clap
     if (mood === 'show') { const v = wave(1.3) * .16; R = pose(POSE.show, { w: [.72 + v, -.58 + .05 * Math.abs(wave(1.3)), 1.0], c: GRIP }); rol += .16 * wave(.65); pit += .12; fast = 20; } // "ini punya lu ya?"
+    if (mood === 'say') { // talks with the hands: every two seconds another gesture, the head goes along with the words
+      const k = Math.floor(since / 2.1 + gab) % 5, v = wave(1.15), beat = Math.abs(wave(1.7)) * A;
+      if (k === 0) R = pose(POSE.shrug, { w: [.98 + .1 * v, -1.36 + .1 * beat, .74] }); // look at this
+      if (k === 1) { R = pose(POSE.wag, { f: [.22 * v, 1, .1], w: [.78 + .08 * v, -1.04 + .06 * beat, .88] }); pit += .05; } // listen
+      if (k === 2) { R = pose(POSE.chin, { w: [.3, -1.42 + .03 * v, .8], f: [-.86, .4, -.1], c: HAND.flat }); rol += .1; } // me, of all people
+      if (k === 3) R = L = pose(POSE.shrug, { w: [1.02 + .06 * v, -1.4 + .1 * beat, .66] }); // what can I do
+      if (k === 4) { L = pose(POSE.come, { w: [.7, -1.06 + .1 * beat, 1.0] }); rol -= .08; } // and you
+      pit += .1 + .09 * wave(1.7) * A; yaw += .1 * wave(.45); rol += .05 * wave(.8) * A; y += .03 * beat; lean = .05 + .04 * wave(.4); fast = 9;
+    }
     if (mood === 'shrug') { R = L = POSE.shrug; rol += .22; y += .05; pit += .05; }
     // the hand that carries a piece takes over the body
     hand.k = clamp(hand.k + (hand.want ? 1 / .26 : -1 / .42) * dt); const k = smooth(hand.k), st = stand(hand.s * k, hand.x * k, 0);
