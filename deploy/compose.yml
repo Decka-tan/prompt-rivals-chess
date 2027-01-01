@@ -34,6 +34,7 @@ services:
     pids_limit: 50
     logging: *small
 networks:
-  inside: { internal: true, ipam: { config: [{ subnet: 172.30.77.0/29 }] } } # the game itself cannot reach the internet
+  # the game itself cannot reach the internet, and (isolated, Docker 28 and up) not the server it runs on either
+  inside: { internal: true, driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: isolated }, ipam: { config: [{ subnet: 172.30.77.0/29 }] } }
   outside: {}
 volumes: { data: {} }

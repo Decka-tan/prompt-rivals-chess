@@ -1,0 +1,6 @@
+# On top of compose.yml: a free random https address (trycloudflare.com) instead of a tunnel of your own. No account and no domain
+# needed; the address is new after every restart of the tunnel. deploy/quick.sh starts it.
+services:
+  tunnel:
+    command: tunnel --no-autoupdate --url http://172.30.77.2:8080
+    environment: !override {}

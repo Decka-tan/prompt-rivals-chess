@@ -213,6 +213,8 @@ cp deploy/.env.example deploy/.env   # host name, tunnel token, cloudflared vers
 docker compose -f deploy/compose.yml up -d --build
 ```
 
+No domain? `CLOUDFLARED_VERSION=2026.12.2 sh deploy/quick.sh` does the same with a free random `trycloudflare.com` address, which changes whenever the tunnel restarts.
+
 | Variable | Default | Meaning |
 |:--|:--|:--|
 | `PORT` | `5188` | port to listen on |
