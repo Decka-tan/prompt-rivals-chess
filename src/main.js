@@ -12,6 +12,7 @@ import { warmUp, engineMove, guideMove, openRoom, standings, fetchReplay } from 
 import { createArena } from './arena.js';
 import { createHand } from './hand.js';
 import { createDirector } from './director.js';
+import { createVersus } from './versus.js';
 import { fullName, modelIn, ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, TOP, tierOf, splitName, INTRO, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
 import { addGame, oldRecords, long, pace } from './record.js';
 import { createPodium } from './podium.js';
@@ -22,7 +23,6 @@ import { t, d, isEn, setLang, page } from './lang.js';
 
 const $ = id => document.getElementById(id), canvas = $('board'), SAVE = 'prompt-rivals-game-4', ROOM = 'prompt-rivals-rooms', STORY = 'prompt-rivals-story-2', RECORDS = 'prompt-rivals-records', PANEL = 'prompt-rivals-panel';
 const AVATAR = import.meta.glob('../assets/avatars/*.webp', { eager: true, query: '?url', import: 'default' }), avatar = id => { const i = new Image(); if (isYou(id)) person(id); if (LOOK[id].person) portrait(id).then(u => { i.src = u; }); else i.src = AVATAR[`../assets/avatars/${houseOf(id)}.webp`]; i.className = id === houseOf(id) || LOOK[id].person ? '' : LOOK[id].max ? 'max' : LOOK[id].small ? 'crew' : ''; i.alt = ''; i.width = i.height = 104; i.decoding = 'async'; return i; };
-const BUST = import.meta.glob('../assets/busts/*.webp', { eager: true, query: '?url', import: 'default' });
 const TINT = { chatgpt: '#c8247f', claude: '#d9663c', gemini: '#4d49e6', muse: '#0f8f6b', grok: '#6f7b94', kimi: '#1d6bd0', deepseek: '#2b4bc4', glm: '#5b96dc', qwen: '#bf761c' }, tint = id => LOOK[id]?.person ? CARD[parts(id)[2]] : TINT[houseOf(id)]; // the colour of each AI on the menus
 const CARD = ['#8d7550', '#5b5268', '#a87708', '#9c2620', '#b43f77', '#4c2fb0', '#1d4fb8', '#127350']; // behind an avatar: darker than its outfit
 const BRAG = { chatgpt: 'Skakmatnya udah gw temuin. Silakan jalan.', claude: 'Ceritanya pendek. Di akhir lu kalah.', gemini: 'Lu main satu papan, gw seribu.', muse: 'Keajaiban dunia kedelapan: lu menang.', grok: 'Skakmatnya udah meluncur.', kimi: 'Gw hafal sejuta game. Punya lu juga.', deepseek: 'Gw mikir dalem. Banget.', glm: 'Gw udah bangun. Sayangnya buat lu.', qwen: 'Jeruknya mateng. Giliran lu diperes.' }; // the frontier models
@@ -76,7 +76,9 @@ let building = 0; function buildAll() { // the others are made one by one while 
   clearTimeout(building); building = setTimeout(() => { const id = RANK.map(id => sel.mode === 'story' ? id : modelOf(id, sel.tier)).find(id => !cast[id + 'b']); if (!id || document.body.dataset.screen === 'play') return; if (!turning) { cast[id + 'b'] = createMascot(world, model, id); cast[id + 'b'].show(false); world.prepare(cast[id + 'b'].all); } buildAll(); }, 260);
 }
 let dressed = null, dress = 0; // which AI and which of its colour sets
-function paintRoom(id, n = Math.random() * 3 | 0) { const l = LOOK[id], [table, dark, light] = l.sets[n]; world.theme({ table, dark, light, wall: l.wall, rim: l.rim, accent: l.vest }, dressed === null); dressed = id; dress = n; }
+// a duel is played in a room of nobody: wood, a brown board and a grey wall
+const HALL = { table: '#6b4530', dark: '#7d4f35', light: '#f1e2c6', wall: '#77696c', rim: '#f0dcc6', accent: '#6d2530' };
+function paintRoom(id, n = Math.random() * 3 | 0) { const two = duel(); world.lights.lamps(two ? 0 : 1); if (two) { world.theme(HALL, dressed === null); dressed = 'hall'; dress = n; return; } const l = LOOK[id], [table, dark, light] = l.sets[n]; world.theme({ table, dark, light, wall: l.wall, rim: l.rim, accent: l.vest }, dressed === null); dressed = id; dress = n; }
 const newColours = id => paintRoom(id, dressed === id ? (dress + 1 + (Math.random() * 2 | 0)) % 3 : Math.random() * 3 | 0); // never the same set twice in a row
 let started = false, busy = false, ended = false, thinking = null, picked = null, targets = [], cursor = null, focus = null, turnId = 0, drag = null;
 
@@ -156,7 +158,6 @@ function paint() {
   if (h) l.push(['last', h.from], ['last', h.to]);
   if (chess.inCheck()) l.push(['check', chess.findPiece({ type: 'k', color: chess.turn() })[0]]);
   if (picked) { l.push(['pick', picked]); for (const m of targets) l.push([m.captured ? 'hit' : 'go', m.to]); }
-  if (duel()) { const left = { w: 0, b: 0 }; for (const p of chess.board().flat()) if (p) left[p.color] += WORTH[p.type] || 0; for (const c of ['w', 'b']) $('clock').querySelector(`.${c}`).style.setProperty('--hp', Math.min(1, left[c] / 39).toFixed(3)); } // their bar: what is left of the army
   tips(); const next = tip?.lit && tip.move; if (next && !picked) l.push(['book', next.from], ['book', next.to]); else if (next && next.from === picked) l.push(['book', next.to]);
   if (cursor && document.activeElement === canvas) l.push(['cursor', cursor]);
   marks.set(l);
@@ -252,7 +253,8 @@ let talkTimer = 0;
 function talk(s, c = 'b') { // c = whose words
   clearTimeout(talkTimer); const e = $('talk'); e.textContent = s && duel() ? `${sides[c].name}: ${s}` : s; e.hidden = !s; e.className = s && duel() ? c : ''; if (s) talkTimer = setTimeout(() => talk(''), duel() ? 14000 : room ? 7000 : 3200);
 }
-const director = createDirector(world, seats, () => started && duel() && !toured && document.body.dataset.screen === 'play' && $('view').getAttribute('aria-pressed') !== 'true');
+const versus = createVersus(world, set.M, { thud: n => { play('knock'); if (n) play('boom'); world.kick(.5); }, whoosh: () => play('whoosh'), part: (p, moving) => { const e = $('faceoff'); e.dataset.part = p || ''; document.body.classList.toggle('versus', !!p && p !== 'both' || !!moving); } });
+const director = createDirector(world, seats, () => started && duel() && !toured && document.body.dataset.screen === 'play' && $('view').getAttribute('aria-pressed') !== 'true', versus);
 const hand = createHand({ box: $('hand'), el, t, stored, keep });
 async function askRoom(c, sent) { // the agent's next move, or null when this game was left
   const r = room; try { await sent; } catch (e) { if (r.online) return null; throw e; } const n = chess.history().length, no = r.state.game; if (!r.online && r.state.moves.length === n) hand.turn(r.id.code, c, chess.moves({ verbose: true }), r.state.says[n - 1], sides[other(c)].name, n); const v = await r.until(v => v.game !== no || v.moves.length > n, bad => { if (r === room) say(bad ? t('Koneksi putus, nyambung lagi…', 'Connection lost, trying again…') : t(`${sides[c].name} lagi mikir…`, `${sides[c].name} is thinking…`)); }); if (r === room) hand.turn();
@@ -385,17 +387,14 @@ canvas.addEventListener('blur', () => paint());
 function cardAway() { $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; $('bar').hidden = false; measure(); }
 let sleepy; addEventListener('pointermove', e => { if (!e.movementX && !e.movementY) return; document.body.classList.add('awake'); clearTimeout(sleepy); sleepy = setTimeout(() => document.body.classList.remove('awake'), 2500); }); // a duel hides its buttons until somebody moves the mouse
 new ResizeObserver(() => { if (duel() && document.body.dataset.screen === 'play') measure(); }).observe($('hand')); // the board never hides behind the panel of the agent who has to click on it
-function reset() { turnId++; hush = 0; $('faceoff').hidden = true; mind(null); hand.turn(); director.off(); acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); if (!toured) world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
+function reset() { turnId++; hush = 0; mind(null); hand.turn(); director.off(); acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); if (!toured) world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
 async function fresh() { // the same game again, with other colours
   if (online()) return; if (room) { const id = ++turnId; try { await room.restart(); } catch { say(t('Room-nya ketutup. Pencet Menu', 'The room is closed. Press Menu')); return; } if (id !== turnId) return; }
   newGame();
 }
 function newGame() { reset(); Object.assign(game, { spent: { all: 0, me: 0 }, undone: false, logged: false, clock: newClock(game.time), past: [], over: null, undos: game.mode === 'story' ? rulesOf(game.foe, game.quest).undos : Infinity }); for (const m of [seats.w, seats.b]) { m?.won(null); m?.set('idle'); } chess.reset(); game.banked = 0; game.paid = false; newColours(opp().foe); game.dress = dress; save(); sync(); cardAway(); noted = null; if (duel()) faceOff(); next(null); }
-/** Two agents meet: both come in from their own side, VS in the middle, and the game starts behind it */
-function faceOff() {
-  const e = $('faceoff'), id = turnId; for (const c of ['w', 'b']) { const d = e.querySelector(`.${c}`); d.style.setProperty('--c', tint(sides[c].foe)); d.querySelector('img').src = BUST[`../assets/busts/${houseOf(sides[c].foe)}.webp`] || ''; d.querySelector('b').textContent = sides[c].name; d.querySelector('span').textContent = c === 'w' ? t('Putih', 'White') : t('Hitam', 'Black'); }
-  void e.offsetWidth; /* still hidden here: the animations start over */ e.hidden = false; hush = clock + 3.3; play('whoosh'); wait(.55).then(() => { if (id === turnId) play('boom'); }); wait(3.4).then(() => { if (id === turnId) e.hidden = true; });
-}
+/** Two agents meet: one camera move past both of them (versus.js), then the game starts */
+function faceOff() { if (calm) return; for (const c of ['w', 'b']) $('faceoff').querySelector(`.${c}`).textContent = sides[c].name; hush = clock + Math.max(0, director.open() - .2); }
 $('undo').onclick = () => { if (!mayUndo() || busy || chess.history().length < 2) return; reset(); chess.undo(); if (chess.turn() === 'b') chess.undo(); game.undos--; game.undone = true; if (game.clock) { const n = chess.history().length; if (game.past[n]) [game.clock.w, game.clock.b] = game.past[n]; game.past.length = n; } save(); sync(); cardAway(); mascot.set('wag'); say(t('Udah dibalikin. Giliran lu', 'Taken back. Your turn')); quip('undo'); paint(); };
 // ---------- the clock. It only runs while somebody thinks: the walking and the gags are free
 let beep = 0, shownClock = '';

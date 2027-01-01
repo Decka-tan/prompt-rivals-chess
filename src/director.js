@@ -1,6 +1,7 @@
 // The camera of a game that is only watched (agent against agent): it cuts between shots by itself, like a broadcast.
 // White always sits on the left of the picture: the camera never crosses to the other side of the table.
 import { V } from './world.js';
+import { LENGTH } from './versus.js';
 const HALF = Math.PI / 2, box = [], both = [];
 for (const x of [-4.75, 4.75]) for (const z of [-4.75, 4.75]) box.push(V(x, 0, z));
 for (const x of [-2, 2]) for (const y of [1, 6.3]) for (const z of [-8.3, 8.3]) both.push(V(x, y, z));
@@ -17,22 +18,25 @@ const THINK = [['table'], ['player', 1], ['face', 1], ['corner', 1], ['above'], 
 const other = c => c === 'w' ? 'b' : 'w';
 
 /** seats: { w, b } of the mascots. live() = nobody else holds the camera */
-export function createDirector(world, seats, live) {
-  let on = false, side = null, steady = false, left = 0, n = 0, hidden = null;
+export function createDirector(world, seats, live, versus) {
+  let intro = 0, on = false, side = null, steady = false, left = 0, n = 0, hidden = null;
   const hide = c => { if (hidden === c) return; if (hidden) seats[hidden]?.show(true); hidden = c; if (c) seats[c]?.show(false); };
   const cut = (name, ...a) => { const s = SHOT[name](...a); hide(s.hide ? other(s.hide) : null); world.shoot(steady ? { ...s, drift: 0, push: 0 } : s); };
   const plan = () => { const l = steady ? CALM : THINK, [name, who] = l[n++ % l.length]; cut(name, who ? side : other(side)); left = name === 'face' ? 3.6 : 5.5; };
   const lamp = near => { const p = world.lights.key.position; if (p.x > 0 !== near) { p.x = -p.x; world.edge?.(); } }; // the main light comes from the camera's side: from the other side it blinds the board
   const ok = () => { const y = live(); if (y !== on) { on = y; lamp(y); if (!y) { hide(null); world.shoot(null); } } return y; };
+  const close = () => { if (!intro) return; intro = 0; versus.stop(); };
   return {
     /** A new turn. still = somebody has to click on this board now, so the picture holds still until the move */
-    turn(c, still) { side = c; steady = still; left = 0; if (ok()) plan(); },
+    turn(c, still) { side = c; steady = still; left = 0; if (ok() && !intro) plan(); },
+    /** The start: one camera move past both of them (versus.js). Gives back how long it takes, 0 = not now */
+    open() { side = 'w'; if (!ok()) return 0; n = 0; intro = LENGTH; hide(null); versus.start(); world.shoot({ ...SHOT.table(), path: versus.path }); return LENGTH; },
     /** It says something: the picture goes to its face */
-    speak(c) { steady = false; side = c; if (!ok()) return; cut('face', c); left = 99; },
+    speak(c) { close(); steady = false; side = c; if (!ok()) return; cut('face', c); left = 99; },
     /** The move begins. A capture is filmed from close by, a quiet move from the side */
-    move(c, from, to, hit) { steady = false; if (!ok()) return; if (hit) cut('piece', c, from, to); else if (hidden || n % 2) cut('corner', c); left = 99; },
-    end() { steady = false; side ||= 'w'; if (ok()) cut('table'); left = 99; },
-    update(dt) { if (!ok() || !side) return; if (steady) return; left -= dt; if (left < 0) plan(); },
-    off() { side = null; on = false; n = 0; lamp(false); hide(null); world.shoot(null); },
+    move(c, from, to, hit) { close(); steady = false; if (!ok()) return; if (hit) cut('piece', c, from, to); else if (hidden || n % 2) cut('corner', c); left = 99; },
+    end() { close(); steady = false; side ||= 'w'; if (ok()) cut('table'); left = 99; },
+    update(dt) { if (!ok() || !side) { close(); return; } if (intro) { versus.update(dt); intro -= dt; if (intro > 0) return; close(); plan(); return; } if (steady) return; left -= dt; if (left < 0) plan(); },
+    off() { close(); side = null; on = false; n = 0; lamp(false); hide(null); world.shoot(null); },
   };
 }

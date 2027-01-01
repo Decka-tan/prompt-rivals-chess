@@ -140,7 +140,7 @@ export async function createWorld(canvas) {
   function edge(z) { const v = views.seat; if (!v) return 6.5; const c = cam.clone(); c.clearViewOffset(); c.updateProjectionMatrix(); c.position.copy(v.look).addScaledVector(aim(0, v.pitch), v.d); c.lookAt(v.look); c.updateMatrixWorld(); const a = V(5, 0, z).project(c).x / 5; return (1 - (safe.left + safe.right) / W - 12 / W) / a; }
   let spec = null, held = 0; // the shot of the director (director.js) and for how long it is on
   /** Cuts to this shot, or gives the camera back with null */
-  function shoot(s) { if (!s && !spec) return; spec = s; held = 0; now = null; lite.stale(); if (s) views.shot = fit(s.pitch, s.look, s.pts, s.yaw); }
+  function shoot(s) { if (!s && !spec) return; spec = s; picture.pivot = null; picture.spin = 0; held = 0; now = null; lite.stale(); if (s) views.shot = fit(s.pitch, s.look, s.pts, s.yaw); }
   function layout() {
     const resized = W !== innerWidth || H !== innerHeight || again; again = false; W = innerWidth; H = innerHeight;
     if (resized) { dpr = Math.min(devicePixelRatio || 1, gfx === 'high' ? 2 : phone && picture.quality ? 1.75 : 1.5) * sharp; R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); cam.aspect = W / H; cam.updateProjectionMatrix(); now = null; }
@@ -163,6 +163,12 @@ export async function createWorld(canvas) {
   function place(t, dt) {
     glide(dt); shake *= Math.exp(-dt * 9);
     if (film) { film(cam, W, H, t, shake); still.rotation.y = scene.environmentRotation.y = 0; picture.spin = 0; heaven.position.copy(cam.position).multiplyScalar(Math.max(0, 1 - 30 / Math.max(30, cam.position.length()))); cam.updateMatrixWorld(); return; }
+    if (spec?.path) { // the start of a duel: a camera move that ends on the picture of this shot
+      held += dt; const v = views.shot, e = { look: v.look, eye: v.look.clone().addScaledVector(aim(v.yaw, v.pitch), v.d) }, was = Math.atan2(cam.matrixWorld.elements[8], cam.matrixWorld.elements[10]), p = spec.path(held, e, W / H);
+      cam.position.copy(p.eye); if (shake > .01) cam.position.y += Math.sin(t * 83) * .09 * shake; cam.lookAt(p.look); cam.setViewOffset(W, H, v.ox * p.k, v.oy * p.k, W, H); cam.updateMatrixWorld();
+      const d = Math.atan2(cam.matrixWorld.elements[8], cam.matrixWorld.elements[10]) - was; picture.pivot = p.whip ? cam.position : null; picture.spin = p.whip ? clamp(Math.atan2(Math.sin(d), Math.cos(d)) / Math.max(dt, .004) * .012, -.3, .3) : 0; now = null;
+      heaven.position.copy(cam.position).multiplyScalar(Math.max(0, 1 - 30 / Math.max(30, cam.position.length()))); return;
+    }
     mix += (want - mix) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - mix) < .001) mix = want;
     if (spec) held += dt; const a = spec ? views.shot : duel ? views.side : near ? views.face : views.seat, b = views.top, k = smooth(mix), e = now ? 1 - Math.exp(-dt * 7) : 1, sway = calm || !api.sways || !picture.quality ? 0 : (1 - k) * .012;
     now ||= { look: V(0, 0, 0), yaw: 0, pitch: 0, d: 0, ox: 0, oy: 0 };

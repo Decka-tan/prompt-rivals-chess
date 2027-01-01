@@ -41,11 +41,11 @@ export function createFrame(R, scene, cam, quality) {
   // motion blur while the table turns: every pixel is smeared along the circle it moves on, found from its depth
   const smear = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: main.texture }, d: { value: main.depthTexture }, P: { value: new THREE.Matrix4() }, I: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, arc: { value: 0 } }, vertexShader: VERT, fragmentShader: `
     varying vec2 u;uniform sampler2D t;uniform highp sampler2D d;uniform mat4 P,I;uniform vec3 eye;uniform float arc;${SAFE}
-    void main(){float z=texture2D(d,u).r;vec4 q=I*vec4(vec3(u,z)*2.-1.,1.);vec3 p=q.xyz/q.w;if(z>.99999)p=eye+normalize(p-eye)*(length(eye)-3.);
+    void main(){float z=texture2D(d,u).r;vec4 q=I*vec4(vec3(u,z)*2.-1.,1.);vec3 p=q.xyz/q.w;if(z>.99999)p=eye+normalize(p-eye)*max(length(eye)-3.,8.);
       float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));vec3 s=vec3(0.);float w=0.;
       for(int i=0;i<24;i++){float a=arc*((float(i)+j)/24.-.5),c=cos(a),n=sin(a);vec4 k=P*vec4(p.x*c+p.z*n,p.y,p.z*c-p.x*n,1.);if(k.w<.1)continue;vec2 v=clamp(k.xy/k.w*.5+.5,.002,.998);s+=safe(texture2D(t,v)).rgb;w+=1.;}
       gl_FragColor=vec4(s/max(w,1.),1.);}` });
-  let extra = null, spin = 0;
+  let extra = null, spin = 0, pivot = null; /* the blur of a fast turn goes round the middle of the board, or round this point */ const moved = new THREE.Matrix4();
 
   // the mirror: the room seen from below the board, clipped at the board
   const eye = new THREE.PerspectiveCamera(), texM = new THREE.Matrix4(), flip = new THREE.Matrix4().makeScale(1, -1, 1), clip = new THREE.Plane(), v4 = new THREE.Vector4(), k4 = new THREE.Vector4(); eye.matrixAutoUpdate = eye.matrixWorldAutoUpdate = false;
@@ -70,9 +70,9 @@ export function createFrame(R, scene, cam, quality) {
     aoMat.uniforms.P.value.copy(cam.projectionMatrix); aoMat.uniforms.I.value.copy(cam.projectionMatrixInverse); pass(aoMat, ao[0]); blur.uniforms.t.value = ao[0].texture; pass(blur, ao[1]);
     bloom.render(R, null, sink, 0, false); const blurred = Math.abs(spin) > .004; if (blurred) {
       extra ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); if (extra.width !== W || extra.height !== H) extra.setSize(W, H);
-      const m = smear.uniforms; m.P.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); m.I.value.copy(m.P.value).invert(); m.eye.value.copy(cam.position); m.arc.value = spin; pass(smear, extra);
+      const m = smear.uniforms; m.P.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); m.I.value.copy(m.P.value).invert(); m.eye.value.copy(cam.position); m.arc.value = spin; if (pivot) { m.P.value.multiply(moved.makeTranslation(pivot)); m.I.value.premultiply(moved.makeTranslation(-pivot.x, -pivot.y, -pivot.z)); m.eye.value.sub(pivot); } pass(smear, extra);
     }
     last.uniforms.t.value = blurred ? extra.texture : main.texture; last.uniforms.soft.value = Math.min(1, Math.abs(spin) * 5); pass(last, null); draw.info = info;
   }
-  return { draw, size, mirror, glass, set spin(v) { spin = v; }, get quality() { return q; }, set quality(v) { q = v; if (W) size(W, H); } };
+  return { draw, size, mirror, glass, set spin(v) { spin = v; }, set pivot(v) { pivot = v; }, get quality() { return q; }, set quality(v) { q = v; if (W) size(W, H); } };
 }
