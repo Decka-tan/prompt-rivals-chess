@@ -36,6 +36,8 @@ const BRAND = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', muse: 'M
 /** The model with the name of its house in front, which is how a real agent is called: Muse Spark, GPT Astra, Kimi K3.2 Flash */
 export const fullName = (id, tier) => { const n = MODELS[id][tier]; return id === 'chatgpt' || n.startsWith(BRAND[id]) ? n : `${BRAND[id]} ${n}`; };
 /** "Claude Opus 5.6" is the Opus of the game, so it gets that body. null = no model of ours in this name */
+/** Which mascot plays for an agent with this name */
+export const bodyFor = name => [[/gemini|google/i, 'gemini'], [/gpt|openai|codex/i, 'chatgpt'], [/muse|meta|llama/i, 'muse'], [/kimi|moonshot/i, 'kimi'], [/deep\s*seek/i, 'deepseek'], [/grok|xai/i, 'grok'], [/glm|z\.?ai|zhipu/i, 'glm'], [/qwen|alibaba/i, 'qwen']].find(([r]) => r.test(name))?.[1] || 'claude';
 export const modelIn = name => { const n = ` ${String(name).toLowerCase()} `, hit = RANK.flatMap(id => [0, 1, 2].map(k => [fullName(id, k).toLowerCase(), modelOf(id, k)])).filter(([m]) => n.includes(` ${m} `)).sort((a, b) => b[0].length - a[0].length)[0]; return hit ? hit[1] : null; };
 export const splitName = (id, name) => ({ house: BRAND[id], model: name.replace(/^(GPT|Grok|Kimi|DeepSeek|GLM|Qwen) /, '') });
 export const INTRO = {

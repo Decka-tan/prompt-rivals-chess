@@ -8,19 +8,21 @@ import { habitsOf } from './stances.js';
 import { LOOK, bodyFor, person } from './cast.js';
 import { COLOURS, HEADS, EXTRAS, build, createPortraits, isYou, parts } from './avatar.js';
 import { createSettings } from './settings.js';
-import { warmUp, engineMove, guideMove, openRoom, standings } from './brain.js';
+import { warmUp, engineMove, guideMove, openRoom, standings, fetchReplay } from './brain.js';
 import { createArena } from './arena.js';
 import { createHand } from './hand.js';
+import { createDirector } from './director.js';
 import { fullName, modelIn, ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, TOP, tierOf, splitName, INTRO, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
 import { addGame, oldRecords, long, pace } from './record.js';
 import { createPodium } from './podium.js';
 import { createCaptures } from './captures.js';
 import { createLife } from './life.js';
-import { play, unlock, setSound, setMusic, setVolume, musicNow } from './sound.js';
+import { playSoft, noteSounds, playScore, play, unlock, setSound, setMusic, setVolume, musicNow } from './sound.js';
 import { t, d, isEn, setLang, page } from './lang.js';
 
 const $ = id => document.getElementById(id), canvas = $('board'), SAVE = 'prompt-rivals-game-4', ROOM = 'prompt-rivals-rooms', STORY = 'prompt-rivals-story-2', RECORDS = 'prompt-rivals-records', PANEL = 'prompt-rivals-panel';
 const AVATAR = import.meta.glob('../assets/avatars/*.webp', { eager: true, query: '?url', import: 'default' }), avatar = id => { const i = new Image(); if (isYou(id)) person(id); if (LOOK[id].person) portrait(id).then(u => { i.src = u; }); else i.src = AVATAR[`../assets/avatars/${houseOf(id)}.webp`]; i.className = id === houseOf(id) || LOOK[id].person ? '' : LOOK[id].max ? 'max' : LOOK[id].small ? 'crew' : ''; i.alt = ''; i.width = i.height = 104; i.decoding = 'async'; return i; };
+const BUST = import.meta.glob('../assets/busts/*.webp', { eager: true, query: '?url', import: 'default' });
 const TINT = { chatgpt: '#c8247f', claude: '#d9663c', gemini: '#4d49e6', muse: '#0f8f6b', grok: '#6f7b94', kimi: '#1d6bd0', deepseek: '#2b4bc4', glm: '#5b96dc', qwen: '#bf761c' }, tint = id => LOOK[id]?.person ? CARD[parts(id)[2]] : TINT[houseOf(id)]; // the colour of each AI on the menus
 const CARD = ['#8d7550', '#5b5268', '#a87708', '#9c2620', '#b43f77', '#4c2fb0', '#1d4fb8', '#127350']; // behind an avatar: darker than its outfit
 const BRAG = { chatgpt: 'Skakmatnya udah gw temuin. Silakan jalan.', claude: 'Ceritanya pendek. Di akhir lu kalah.', gemini: 'Lu main satu papan, gw seribu.', muse: 'Keajaiban dunia kedelapan: lu menang.', grok: 'Skakmatnya udah meluncur.', kimi: 'Gw hafal sejuta game. Punya lu juga.', deepseek: 'Gw mikir dalem. Banget.', glm: 'Gw udah bangun. Sayangnya buat lu.', qwen: 'Jeruknya mateng. Giliran lu diperes.' }; // the frontier models
@@ -83,11 +85,11 @@ const runs = new Set();
 const tween = (dur, fn) => new Promise(res => runs.add({ x: 0, dur, fn, res }));
 const wait = s => tween(s, () => {});
 const bump = x => 4 * x * (1 - x);
-const gags = createCaptures(world, marks, tween, play);
+const gags = createCaptures(world, marks, tween, playSoft);
 // the taken pieces live on beside the board. How each one died, for when somebody asks
 const WAY = { uppercut: 'sky', jungkat: 'sky', per: 'sky', balon: 'sky', pancing: 'sky', capit: 'sky', roket: 'rocket', ufo: 'ufo', portal: 'portal', lubang: 'door', jebakan: 'door', bor: 'door', nancep: 'door', hantu: 'ghost', kado: 'gift', sulap: 'hat', magnet: 'shot' }; // how he comes back fits how he left
 const CAUSE = { senggol: 'kesenggol', pantul: 'mantul', baling: 'dibaling', injek: 'keinjek', uppercut: 'kena uppercut', tepuk: 'ditepuk', bowling: 'bola bowling', nancep: 'nancep', sabun: 'kepleset sabun', bor: 'dibor', pingsan: 'pingsan', golf: 'dipukul golf', jungkat: 'jungkat-jungkit', domino: 'ketimpa domino', sundul: 'disundul', banting: 'dibanting', tiup: 'ditiup doang', teriak: 'diteriakin', makan: 'dimakan beneran', landasan: 'ketiban besi', palu: 'kena palu', tinju: 'ditinju', bom: 'bom', petir: 'kesamber petir', es: 'beku', ufo: 'diculik UFO', roket: 'naik roket', kembung: 'kembung', balon: 'kebawa balon', gelembung: 'kejebak gelembung', lubang: 'jatoh ke lubang', per: 'kena per', pisang: 'pisang', pancing: 'kepancing', capit: 'mesin capit', magnet: 'ketarik magnet', tornado: 'tornado', portal: 'salah masuk portal', parasut: 'terjun', petasan: 'petasan', pecah: 'pecah', leleh: 'meleleh', hantu: 'ketemu hantu', koin: 'jadi koin', kabur: 'kabur, ketangkep', nyerah: 'nyerah', sapu: 'disapu', jebakan: 'kena jebakan', kado: 'dikadoin', sulap: 'disulap' };
-const life = createLife(world, set, gags, play), taken = () => chess.history({ verbose: true }).filter(m => m.captured).map(m => ({ type: m.captured, color: m.color === 'w' ? 'b' : 'w' }));
+const life = createLife(world, set, gags, playSoft), taken = () => chess.history({ verbose: true }).filter(m => m.captured).map(m => ({ type: m.captured, color: m.color === 'w' ? 'b' : 'w' }));
 
 // ---------- pieces follow the rules engine
 const pieceAt = s => set.pieces.find(p => p.sq === s && !p.gone);
@@ -154,6 +156,7 @@ function paint() {
   if (h) l.push(['last', h.from], ['last', h.to]);
   if (chess.inCheck()) l.push(['check', chess.findPiece({ type: 'k', color: chess.turn() })[0]]);
   if (picked) { l.push(['pick', picked]); for (const m of targets) l.push([m.captured ? 'hit' : 'go', m.to]); }
+  if (duel()) { const left = { w: 0, b: 0 }; for (const p of chess.board().flat()) if (p) left[p.color] += WORTH[p.type] || 0; for (const c of ['w', 'b']) $('clock').querySelector(`.${c}`).style.setProperty('--hp', Math.min(1, left[c] / 39).toFixed(3)); } // their bar: what is left of the army
   tips(); const next = tip?.lit && tip.move; if (next && !picked) l.push(['book', next.from], ['book', next.to]); else if (next && next.from === picked) l.push(['book', next.to]);
   if (cursor && document.activeElement === canvas) l.push(['cursor', cursor]);
   marks.set(l);
@@ -220,7 +223,7 @@ $('tips').onclick = e => { const b = e.target.closest('button'), t = b && tipLis
 async function commit(move) {
   const m = chess.move(move), id = turnId, n = chess.history().length - 1; // chess.js throws on an illegal move
   if (game.clock && !online()) { game.past[n] = [game.clock.w, game.clock.b]; game.past.length = n + 1; if (n >= 2 || timeOf(game.time).move) pressClock(game.clock, m.color); }
-  unpick(); busy = true; save(); paint(); await animate(m); if (id !== turnId) return null;
+  unpick(); busy = true; save(); paint(); director.move(m.color, squarePos(m.from), squarePos(m.to), !!m.captured); await animate(m); if (id !== turnId) return null;
   busy = false; if (m.color === 'w') bank(); paint(); life.event(isOver() ? '' : m.captured ? 'took' : chess.inCheck() ? 'check' : '', m.color);
   if (isOver()) finish(); else if (chess.inCheck()) { shout(t('SKAK!', 'CHECK!'), true); play('check'); }
   return m;
@@ -247,11 +250,12 @@ function tease(dt) { // the one who waits: while the player thinks, on the menus
 }
 let talkTimer = 0;
 function talk(s, c = 'b') { // c = whose words
-  clearTimeout(talkTimer); const e = $('talk'); e.textContent = s && duel() ? `${sides[c].name}: ${s}` : s; e.hidden = !s; e.className = s && duel() ? c : ''; if (s) talkTimer = setTimeout(() => talk(''), room ? 7000 : 3200);
+  clearTimeout(talkTimer); const e = $('talk'); e.textContent = s && duel() ? `${sides[c].name}: ${s}` : s; e.hidden = !s; e.className = s && duel() ? c : ''; if (s) talkTimer = setTimeout(() => talk(''), duel() ? 14000 : room ? 7000 : 3200);
 }
+const director = createDirector(world, seats, () => started && duel() && !toured && document.body.dataset.screen === 'play' && $('view').getAttribute('aria-pressed') !== 'true');
 const hand = createHand({ box: $('hand'), el, t, stored, keep });
 async function askRoom(c, sent) { // the agent's next move, or null when this game was left
-  const r = room; try { await sent; } catch (e) { if (r.online) return null; throw e; } const n = chess.history().length, no = r.state.game; if (!r.online && r.state.moves.length === n) hand.turn(r.id.code, c, chess.moves({ verbose: true })); const v = await r.until(v => v.game !== no || v.moves.length > n, bad => { if (r === room) say(bad ? t('Koneksi putus, nyambung lagi…', 'Connection lost, trying again…') : t(`${sides[c].name} lagi mikir…`, `${sides[c].name} is thinking…`)); }); if (r === room) hand.turn();
+  const r = room; try { await sent; } catch (e) { if (r.online) return null; throw e; } const n = chess.history().length, no = r.state.game; if (!r.online && r.state.moves.length === n) hand.turn(r.id.code, c, chess.moves({ verbose: true }), r.state.says[n - 1], sides[other(c)].name, n); const v = await r.until(v => v.game !== no || v.moves.length > n, bad => { if (r === room) say(bad ? t('Koneksi putus, nyambung lagi…', 'Connection lost, trying again…') : t(`${sides[c].name} lagi mikir…`, `${sides[c].name} is thinking…`)); }); if (r === room) hand.turn();
   return v && v.game === no ? { move: v.moves[n], line: v.says[n] } : null;
 }
 /** After every move and at the start: the player's turn, or somebody else's. */
@@ -260,15 +264,19 @@ function next(prev, sent) {
   const c = chess.turn(); thinking = null; if (sides[c].kind !== 'you') { think(c, prev, sent); paint(); return; }
   say(chess.inCheck() ? t('Raja lu kena skak!', 'Your king is in check!') : prev ? `${d(NAME[prev.piece])} ${t('ke', 'to')} ${prev.to.toUpperCase()}. ${t('Giliran lu', 'Your turn')}` : chess.history().length ? t('Giliran lu', 'Your turn') : t('Giliran lu, putih jalan duluan', 'Your turn, white moves first')); paint();
 }
+const mind = name => { const on = !!name && duel(); $('mind').classList.toggle('on', on); if (on) $('mind').firstElementChild.textContent = t(`${name} lagi mikir`, `${name} is thinking`); }; // the dark edge at the bottom while an agent thinks
+let hush = 0; // until when somebody is still talking
 async function think(c, prev, sent) {
   if (online() && room.state.moves.length > chess.history().length + 3) { replay(); chess.undo(); sync(); next(null); return; } // far behind the real game: jump
-  const id = turnId, me = seats[c], { name, kind } = sides[c]; busy = true; thinking = c; $('undo').disabled = true;
-  me.set(chess.inCheck() ? 'panic' : 'think'); say(chess.inCheck() ? t(`${name} kena skak, lagi panik…`, `${name} is in check, panicking…`) : t(`${name} lagi mikir…`, `${name} is thinking…`));
+  const id = turnId, me = seats[c], { name, kind } = sides[c]; busy = true; thinking = c; director.turn(c, !online() && hand.plays(room?.id.code, c)); $('undo').disabled = true;
+  wait(Math.max(0, hush - clock)).then(() => { if (id === turnId && !r && !ended) mind(name); }); me.set(chess.inCheck() ? 'panic' : 'think'); say(chess.inCheck() ? t(`${name} kena skak, lagi panik…`, `${name} is in check, panicking…`) : t(`${name} lagi mikir…`, `${name} is thinking…`));
   const left = game.clock?.[c] ?? Infinity, book = game.mode === 'story' && nextInBook(); // on a quest the boss follows the book as long as the player does
-  let r; try { [r] = await Promise.all([kind === 'agent' ? askRoom(c, sent) : book ? { move: book.lan } : engineMove(chess, game.elo, left), wait(online() && room.state.moves.length > chess.history().length ? .12 : Math.min(prev?.captured ? 1.1 : .85, left / 25))]); } catch (e) { console.warn(e); if (id === turnId) say(room ? t('Room-nya ketutup. Pencet Menu', 'The room is closed. Press Menu') : t('Mesin caturnya macet, coba refresh', 'The chess engine is stuck, try refresh')); return; }
+  let r; try { [r] = await Promise.all([kind === 'agent' ? askRoom(c, sent) : book ? { move: book.lan } : engineMove(chess, game.elo, left), wait(online() && room.state.moves.length > chess.history().length ? .12 : room?.replay ? Math.max(0, hush - clock) + 1.5 : Math.min(prev?.captured ? 1.1 : .85, left / 25))]); } catch (e) { console.warn(e); if (id === turnId) say(room ? t('Room-nya ketutup. Pencet Menu', 'The room is closed. Press Menu') : t('Mesin caturnya macet, coba refresh', 'The chess engine is stuck, try refresh')); return; }
   if (id !== turnId || !r) return;
   const from = r.move.slice(0, 2), to = r.move.slice(2, 4), told = room && kind === 'bot' ? room.move(r.move, chess.history().length) : null; told?.catch(() => {});
-  if (r.line) talk(r.line, c); if (!me.plan(squarePos(from).setY(1), squarePos(to).setY(1))) { me.set('point', squarePos(to)); await wait(.3); if (id !== turnId) return; } // too far to grab: he points and it walks
+  mind(null); const show = r.line && duel() && !online(); if (show && clock < hush) { await wait(hush - clock); if (id !== turnId) return; } // the other one finishes first
+  if (r.line) talk(r.line, c); if (show) { const n = chess.history().length, secs = room.replay?.secs?.[n] ?? clamp(.8 + r.line.length * .055, 1.6, 12); hush = clock + secs + .25; wait(secs + .15).then(() => { if (id === turnId && $('talk').textContent.endsWith(r.line)) talk(''); }); director.speak(c); room.replay?.onSay?.(n, clock); await wait(Math.max(secs * .55, secs - 2.6)); if (id !== turnId) return; } // the hand goes out while he is still talking
+  if (!me.plan(squarePos(from).setY(1), squarePos(to).setY(1))) { me.set('point', squarePos(to)); await wait(.3); if (id !== turnId) return; } // too far to grab: he points and it walks
   const m = await commit({ from, to, promotion: r.move[4] }); if (!m || ended) return;
   if (m.captured) me.won(set.prop(m.captured, other(c))); me.set(m.captured === 'q' ? 'cheer' : m.captured ? 'show' : 'idle'); if (m.captured) quip('take'); else if (chess.inCheck()) quip('check');
   if (m.captured === 'q') wait(1.2).then(() => { if (id === turnId && !ended && me.mood === 'cheer') me.set('idle'); });
@@ -276,7 +284,7 @@ async function think(c, prev, sent) {
 }
 let showEnd = null;
 function finish() {
-  ended = true; thinking = null; picked = null; paint();
+  ended = true; thinking = null; picked = null; mind(null); paint(); director.end();
   const out = game.over, mate = chess.isCheckmate() || !!out?.top, top = out ? out.top : mate ? other(chess.turn()) : null, won = top === mine && !duel(), net = online(), moves = Math.ceil(chess.history().length / 2), foe = LOOK[game.foe].name, boss = game.mode === 'story' && game.quest === 'boss';
   const me = !duel() && out?.lost === mine, loser = out?.lost && sides[out.lost].name, how = !out ? '' : out.why === 'agreed' ? t('Dua-duanya setuju.', 'Both agreed.') : out.why === 'draw' ? '' : out.why === 'gone' ? me ? t('Lu gak jalan', 'You did not move') : t(`${loser} pergi`, `${loser} left`) : out.why === 'time' ? me ? t('Waktu lu abis', 'You ran out of time') : t(`${loser} kehabisan waktu`, `${loser} ran out of time`) : me ? t('Lu nyerah', 'You resigned') : t(`${loser} nyerah`, `${loser} resigned`);
   const why = out ? out.why !== 'time' ? how : `${how}${t(', tapi bidak lawannya gak cukup buat skakmat.', ', but the other side cannot mate.')}` : chess.isStalemate() ? t('Rajanya gak kena skak, tapi gak bisa jalan.', 'No check, but no legal move either.') : chess.isInsufficientMaterial() ? t('Bidaknya udah gak cukup buat skakmat.', 'Not enough pieces left for mate.') : chess.isThreefoldRepetition() ? t('Posisi yang sama udah tiga kali.', 'The same position three times.') : t('50 langkah tanpa makan dan tanpa gerak pion.', '50 moves without a capture or a pawn move.');
@@ -293,7 +301,7 @@ function finish() {
   const id = turnId; showEnd = () => {
     showEnd = null; if (id !== turnId) return; const e = $('end'); e.querySelector('h2').textContent = h; e.querySelector('h2').className = h.length > 7 ? 'long' : ''; e.querySelector('p').textContent = p; $('rematch').textContent = net ? arena.nextLabel() : go; $('rematch').onclick = act; const ate = chess.history({ verbose: true }).filter(m => m.captured && (duel() || m.color === mine)).length, sum = [[moves, t('langkah', 'moves')], [ate, t('dimakan', 'taken')], ...(spent ? [[long(spent.all), t('lama', 'time')], [`${dot(pace(spent.me, moves))}${t(' dtk', ' s')}`, t('per jalan', 'a move')]] : []), ...(game.mode === 'story' ? [[rp(career.bounty), 'bounty']] : [])];
     const news = fell.map(f => ({ first: t('Pertama kali ngalahin dia', 'First win against this one'), moves: t('Rekor baru, langkah paling dikit', 'New record, fewest moves'), secs: t('Rekor baru, paling cepet', 'New record, fastest win') })[f]); $('newRecord').textContent = news.join('. ') || (won && game.undone && !net && !duel() ? t('Pakai Balikin, jadi gak masuk rekor', 'Undo was used, so no record') : ''); $('newRecord').className = news.length ? 'hot' : '';
-    e.className = won ? 'won' : duel() || !mate ? '' : 'lost'; e.querySelector('dl').replaceChildren(...sum.map(([n, w]) => { const d = el('div'); d.append(el('dd', n), el('dt', w)); return d; })); $('change').hidden = net; $('change').textContent = game.mode === 'story' ? t('Daftar bos', 'Bosses') : t('Ganti lawan', 'Opponents');
+    e.className = won ? 'won' : duel() || !mate ? '' : 'lost'; e.querySelector('dl').replaceChildren(...sum.map(([n, w]) => { const d = el('div'); d.append(el('dd', n), el('dt', w)); return d; })); $('change').hidden = net; $('film').hidden = !(duel() && !net && room); $('change').textContent = game.mode === 'story' ? t('Daftar bos', 'Bosses') : t('Ganti lawan', 'Opponents');
     for (const k of ['shout', 'gain']) $(k).className = ''; talk(''); e.style.setProperty('--c', tint(opp().foe)); e.querySelector('i').replaceChildren(avatar(duel() && top === 'b' ? sides.w.foe : opp().foe)); e.hidden = false; e.classList.add('in'); $('bar').hidden = true; document.body.dataset.end = ''; measure(); $('rematch').focus({ preventScroll: true }); if (net) wait(4).then(() => { if (id === turnId && ended && document.body.dataset.screen === 'play') arena.open(); });
   };
   wait(mate && !calm ? 5.6 : 1.5).then(() => showEnd?.()); // a tap shows the card at once
@@ -375,12 +383,19 @@ canvas.addEventListener('blur', () => paint());
 
 // ---------- buttons
 function cardAway() { $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; $('bar').hidden = false; measure(); }
-function reset() { turnId++; hand.turn(); acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); if (!toured) world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
+let sleepy; addEventListener('pointermove', e => { if (!e.movementX && !e.movementY) return; document.body.classList.add('awake'); clearTimeout(sleepy); sleepy = setTimeout(() => document.body.classList.remove('awake'), 2500); }); // a duel hides its buttons until somebody moves the mouse
+new ResizeObserver(() => { if (duel() && document.body.dataset.screen === 'play') measure(); }).observe($('hand')); // the board never hides behind the panel of the agent who has to click on it
+function reset() { turnId++; hush = 0; $('faceoff').hidden = true; mind(null); hand.turn(); director.off(); acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); if (!toured) world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
 async function fresh() { // the same game again, with other colours
   if (online()) return; if (room) { const id = ++turnId; try { await room.restart(); } catch { say(t('Room-nya ketutup. Pencet Menu', 'The room is closed. Press Menu')); return; } if (id !== turnId) return; }
   newGame();
 }
-function newGame() { reset(); Object.assign(game, { spent: { all: 0, me: 0 }, undone: false, logged: false, clock: newClock(game.time), past: [], over: null, undos: game.mode === 'story' ? rulesOf(game.foe, game.quest).undos : Infinity }); for (const m of [seats.w, seats.b]) { m?.won(null); m?.set('idle'); } chess.reset(); game.banked = 0; game.paid = false; newColours(opp().foe); game.dress = dress; save(); sync(); cardAway(); noted = null; next(null); }
+function newGame() { reset(); Object.assign(game, { spent: { all: 0, me: 0 }, undone: false, logged: false, clock: newClock(game.time), past: [], over: null, undos: game.mode === 'story' ? rulesOf(game.foe, game.quest).undos : Infinity }); for (const m of [seats.w, seats.b]) { m?.won(null); m?.set('idle'); } chess.reset(); game.banked = 0; game.paid = false; newColours(opp().foe); game.dress = dress; save(); sync(); cardAway(); noted = null; if (duel()) faceOff(); next(null); }
+/** Two agents meet: both come in from their own side, VS in the middle, and the game starts behind it */
+function faceOff() {
+  const e = $('faceoff'), id = turnId; for (const c of ['w', 'b']) { const d = e.querySelector(`.${c}`); d.style.setProperty('--c', tint(sides[c].foe)); d.querySelector('img').src = BUST[`../assets/busts/${houseOf(sides[c].foe)}.webp`] || ''; d.querySelector('b').textContent = sides[c].name; d.querySelector('span').textContent = c === 'w' ? t('Putih', 'White') : t('Hitam', 'Black'); }
+  void e.offsetWidth; /* still hidden here: the animations start over */ e.hidden = false; hush = clock + 3.3; play('whoosh'); wait(.55).then(() => { if (id === turnId) play('boom'); }); wait(3.4).then(() => { if (id === turnId) e.hidden = true; });
+}
 $('undo').onclick = () => { if (!mayUndo() || busy || chess.history().length < 2) return; reset(); chess.undo(); if (chess.turn() === 'b') chess.undo(); game.undos--; game.undone = true; if (game.clock) { const n = chess.history().length; if (game.past[n]) [game.clock.w, game.clock.b] = game.past[n]; game.past.length = n; } save(); sync(); cardAway(); mascot.set('wag'); say(t('Udah dibalikin. Giliran lu', 'Taken back. Your turn')); quip('undo'); paint(); };
 // ---------- the clock. It only runs while somebody thinks: the walking and the gags are free
 let beep = 0, shownClock = '';
@@ -410,7 +425,7 @@ function hearing() { const text = { all: t('Suara', 'Sound'), fx: t('Efek', 'Eff
 for (const k of ['sound', 'tune']) $(k).onclick = () => { hear = HEAR[(HEAR.indexOf(hear) + 1) % 3]; keep(SOUND, hear); hearing(); if (hear === 'fx') play('move'); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlock, { capture: true }); // browsers only allow sound after the first touch
 let sure = 0; $('again').onclick = e => { const b = e.currentTarget; if (ended || chess.history().length < 2 || sure) { clearTimeout(sure); sure = 0; b.lastElementChild.textContent = t('Ulang', 'Restart'); fresh(); return; } b.lastElementChild.textContent = t('Yakin?', 'Sure?'); sure = setTimeout(() => { sure = 0; b.lastElementChild.textContent = t('Ulang', 'Restart'); }, 2500); };
-$('look').onclick = () => { cardAway(); life.endFinale(); if (!toured) world.home(); }; $('change').onclick = () => menu(game.mode); $('home').onclick = () => online() ? arena.open() : title();
+$('look').onclick = () => { cardAway(); life.endFinale(); if (!toured) world.home(); }; $('film').onclick = () => { const s = room.state; watch(room.replay || { white: s.seats.w, black: s.seats.b, moves: [...s.moves], says: s.says.map(x => x || '') }); }; $('change').onclick = () => menu(game.mode); $('home').onclick = () => online() ? arena.open() : title();
 
 // ---------- screens: title, pick (who and how strong), play. Wide screens get their own layout: menu on the left, game panel on the right
 const wide = matchMedia('(min-width:900px) and (min-height:560px) and (min-aspect-ratio:11/10)');
@@ -420,7 +435,7 @@ function fitName() { // a long name gets smaller letters, never a cut
 }
 function measure() { // the free area for the board on this screen
   if (document.body.dataset.screen === 'pick') fitName(); const name = document.body.dataset.screen, s = world.safe, low = innerHeight < 520, W = innerWidth, H = innerHeight; s.left = s.right = 0; world.sways = name === 'title';
-  if (wide.matches) { s.top = name === 'play' ? 84 : 40; s.bottom = 36; if (name === 'play' && !online() && hand.at(room?.id.code)) { s.left = 20; s.right = 372; } /* its buttons stay beside the two mascots, never over them */ else if (name === 'play') s.left = s.right = Math.max(150, W * .13); // the board stays in the middle of the screen, the cards lie over the edge of the table
+  if (wide.matches) { s.top = name === 'play' ? 84 : 40; s.bottom = 36; if (name === 'play' && duel()) { s.left = s.right = 30; s.top = 118; s.bottom = $('hand').hidden ? 104 : $('hand').offsetHeight + 36; } /* names above, words below, the table in the middle */ else if (name === 'play') s.left = s.right = Math.max(150, W * .13); // the board stays in the middle of the screen, the cards lie over the edge of the table
      else if (name === 'title') s.left = Math.min(620, W * .42); else if (name === 'arena') { s.left = W * .6; } else if (name === 'set') { s.left = $('set').getBoundingClientRect().right; s.top = 90; } else { s.left = $('side').getBoundingClientRect().right; s.top = 24; s.bottom = $('foes').hidden ? 36 : $('foes').offsetHeight + 40; if (!$('record').hidden && panelOpen()) s.right = $('record').lastElementChild.offsetWidth; } }
   else { s.top = low ? 8 : name === 'title' ? $('title').firstElementChild.getBoundingClientRect().bottom + 6 : name === 'pick' ? 80 : 66; const card = name === 'pick' ? $('intro').offsetHeight - 26 : name === 'title' ? H - ($('title').querySelector('button:not([hidden])').getBoundingClientRect().top) + 14 : 0; if (low && name !== 'play') s.left = W * .5; s.bottom = low ? name === 'play' ? 64 : 14 : name === 'play' ? Math.max(112, $('bar').offsetHeight + 14) : Math.max(112, Math.min(card, H * .68)); }
   if (!wide.matches && name === 'set') { s.top = low ? 14 : 70; s.bottom = low ? 14 : H - $('set').getBoundingClientRect().top + 8; }
@@ -526,7 +541,7 @@ $('tool').onclick = e => { if (e.target.value) { sel.tool = e.target.value; draw
 // ---------- the room for agents
 const wish = () => sel.duo === 'bot' ? { white: 'agent', black: 'bot', foe: sel.foe, elo: eloOf(sel.foe, sel.tier) } : { white: sel.duo === 'you' ? 'person' : 'agent', black: 'agent' };
 const fits = (r, w) => { const s = r?.state.seats; return !!s && s.w.kind === w.white && s.b.kind === w.black && (w.black !== 'bot' || (s.b.foe === w.foe && s.b.elo === w.elo)); };
-const keepRooms = () => keep(ROOM, room || lobby ? { room: (online() ? stash?.room : room)?.id, lobby: lobby?.id, dress: game.dress } : null);
+const keepRooms = () => room?.replay || keep(ROOM, room || lobby ? { room: (online() ? stash?.room : room)?.id, lobby: lobby?.id, dress: game.dress } : null);
 async function invite() { // open (or reuse) a room and wait until every agent sits
   const n = trying, w = wish(); if (!fits(lobby, w)) {
     if (lobby && lobby !== room) lobby.leave(true); lobby = null; if (fits(room, w) && room.state.ready) lobby = room; keepRooms();
@@ -574,6 +589,12 @@ async function resume() { // the table turns back to the one of the saved game, 
   dressUp(); if (dress !== game.dress) paintRoom(foe, game.dress); started = true; sync(); paint(); if (isOver()) finish(); else next(null);
 }
 
+// ---------- watch a game between two agents again: a room that plays by itself, without the thinking
+function replayRoom(rec, done = 0) {
+  const state = { version: 0, ready: true, game: 1, moves: rec.moves.slice(0, done), says: rec.says, seats: { w: rec.white, b: rec.black } };
+  return { id: { code: '' }, state, replay: rec, async until(ok) { while (!ok(state)) { await wait(state.moves.length ? .9 : 2.4); state.moves.push(rec.moves[state.moves.length]); if (!state.moves.at(-1)) { state.moves.pop(); return null; } } return state; }, async restart() { state.moves = []; state.game++; }, leave() {} };
+}
+function watch(rec) { unlock(); trying++; if (room !== lobby && !room?.replay) room?.leave(false); room = replayRoom(rec); game = { mode: 'agents', foe: game.foe, tier: 1, elo: 0, quest: null, dress: 0, banked: 0, time: 'off' }; world.setNear(false); dressUp(); started = true; screen('play'); newGame(); }
 // ---------- online: the arena (src/arena.js) says which game to show, this shows it. room = that game, like a room with agents
 let stash = null; // the game that lay on the table before
 function leaveOnline() { if (!online()) return; room = stash.room; game = stash.game; chess.reset(); for (const m of stash.moves) chess.move(m); stash = null; setMine('w'); noted = null; $('bout').hidden = true; }
@@ -615,7 +636,8 @@ if (old && LOOK[old.foe] && ORDER.includes(old.foe) && ['story', 'free'].include
 const back = async id => { try { return id?.code && id.key ? await openRoom(id) : null; } catch { return null; } };
 [room, lobby] = await Promise.all([back(oldRooms?.room), back(oldRooms?.lobby)]);
 if (room?.state.ready) { const b = room.state.seats.b; game = { mode: 'agents', foe: b.foe || game.foe, tier: 1, elo: b.elo || 0, quest: null, dress: [0, 1, 2].includes(oldRooms.dress) ? oldRooms.dress : game.dress, banked: 0, time: 'off' }; replay(); } else room = null;
-keepRooms(); page(); hearing(); nameTimes(); title(); if (!SOLO) arena.start(); if (arena.code && document.body.dataset.screen === 'title') title();
+keepRooms(); page(); hearing(); nameTimes(); title(); { const c = new URLSearchParams(location.search).get('replay'); if (c) fetchReplay(c).then(r => { if (r.moves.length) watch(r); }).catch(e => console.warn(e)); else if (going() && hand.at(room?.id.code)) wait(.6).then(resume); } // an agent plays in this page: after a refresh its game goes on by itself
+if (!SOLO) arena.start(); if (arena.code && document.body.dataset.screen === 'title') title();
 // ---------- settings: the player sits at the table himself while he changes his avatar
 let before = null; // where he came from: { screen, face }
 const settings = createSettings({ el, t, play, picture: id => { const i = new Image(); person(id); portrait(id, true).then(u => { i.src = u; }); i.alt = ''; return i; }, backText: () => before?.screen === 'arena' ? t('Balik', 'Back') : 'Menu', back: () => leaveSettings(), get: () => ({ ...you, ...prefs, lang: isEn() ? 'en' : 'id' }), set(c) {
@@ -640,13 +662,13 @@ function tick(raw, draw = true) {
   // two mascots turn a little to the one who watches
   if (!calm) parade(dt); tease(dt); const two = started && duel(); mascot.update(clock, dt, focus || (two ? V(5.5, 1.5, -1) : V(0, 0, 3))); if (seats[mine] !== mascot) seats[mine]?.update(clock + 2.3, dt, focus || V(5.5, 1.5, 1)); life.update(clock, dt, focus); set.update(clock, dt, focus); marks.update(clock, dt, s => HEIGHT[pieceAt(s)?.type]); gags.update(dt); podium.update(clock, dt);
   if (started && !ended && game.spent && !room && document.body.dataset.screen === 'play') { const s = Math.min(raw, 1); game.spent.all += s; if (myTurn()) game.spent.me += s; }
-  runClock(Math.min(raw, 1)); world.place(clock, dt); if (draw) world.draw(runs.size > 0 || life.moving || !!drag || !!picked);
+  director.update(dt); runClock(Math.min(raw, 1)); world.place(clock, dt); if (draw) world.draw(runs.size > 0 || life.moving || !!drag || !!picked);
 }
 let drawn = false;
 function frame(now) { requestAnimationFrame(frame); if (!manual && !world.speed.due(now)) return; const raw = (now - last) / 1000; last = now; if (manual) return; tick(raw); world.pace(raw); if (!drawn) { drawn = true; document.body.classList.add('ready'); } }
 requestAnimationFrame(frame);
 // test hooks, only on the local dev server: a background tab gets no frames, so the test drives the clock itself
-if (import.meta.env.DEV) window.__test = { musicNow,
+if (import.meta.env.DEV) window.__test = { musicNow, watch, noteSounds: () => noteSounds(() => clock), playScore, get clock() { return clock; }, manual() { manual = true; }, get seated() { return turning; },
   tick, sit, gags, life, look: () => [mascot === cast[sel.foe + 'b'], dressed, turning, sel.foe, started],
   stage(past) { reset(); chess.reset(); for (const m of past.split(' ').filter(Boolean)) chess.move(m); sync(); paint(); }, commit,
   planOf(m) { const v = chess.moves({ verbose: true }).find(v => v.san === m), y = HEIGHT[v.piece] - .24; return mascot.plan(squarePos(v.from).setY(y), squarePos(v.to).setY(y)); },

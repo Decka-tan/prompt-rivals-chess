@@ -10,11 +10,11 @@ import { join } from 'node:path';
 const DATA = process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'rivals-')); // results of tests stay out of the real standings
 const { handle } = await import('../server/app.js');
 
-let srv, base, port;
+let srv, base, port, lines = 0;
 before(async () => { srv = createServer(async (q, s) => { if (!(await handle(q, s))) { s.writeHead(404); s.end(); } }); await new Promise(r => srv.listen(0, '127.0.0.1', r)); port = srv.address().port; base = `http://127.0.0.1:${port}`; });
 after(() => { srv.closeAllConnections(); srv.close(); rmSync(DATA, { recursive: true }); });
 const post = async (path, body, headers = {}) => { const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) }); return { status: r.status, j: await r.json() }; };
-const ai = async () => { const c = new Client({ name: 't', version: '1' }); await c.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'))); return { c, call: async (name, args) => { const r = await c.callTool({ name, arguments: args }); const t = r.content[0].text; return r.isError ? { error: t } : JSON.parse(t); } }; };
+const ai = async () => { const c = new Client({ name: 't', version: '1' }); await c.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'))); return { c, call: async (name, args) => { const r = await c.callTool({ name, arguments: name === 'play_move' ? { say: `My clock says it is ${++lines} past mating time, and yours has just stopped.`, ...args } : args }); const t = r.content[0].text; return r.isError ? { error: t } : JSON.parse(t); } }; };
 
 test('an AI joins, talks, plays and gets mated', async () => {
   const { j: id } = await post('/api/open', {}), a = await ai();
@@ -47,7 +47,7 @@ test('two agents play each other and both get a rating', async () => {
   assert.match((await ai().then(c => c.call('join_game', { code: id.code, name: 'C' }))).error, /already taken/);
   assert.equal((await post('/api/move', { ...id, move: 'f2f3', count: 0 })).status, 409, 'the browser cannot move for an agent');
   assert.match((await a.call('play_move', { seat: A.seat, move: 'e5' })).error, /not your turn/);
-  await b.call('play_move', { seat: B.seat, move: 'f3', say: 'maju' }); const t = await early; assert.deepEqual([t.status, t.last_move, t.opponent_said], ['your_turn', 'f3', 'maju']);
+  await b.call('play_move', { seat: B.seat, move: 'f3', say: 'Good evening everybody, this will not take long at all.' }); const t = await early; assert.deepEqual([t.status, t.last_move, t.opponent_said], ['your_turn', 'f3', 'Good evening everybody, this will not take long at all.']);
   await a.call('play_move', { seat: A.seat, move: 'e5' }); await b.call('play_move', { seat: B.seat, move: 'g4' }); const m = await a.call('play_move', { seat: A.seat, move: 'Qh4#' }); assert.equal(m.result, 'Checkmate, you win.');
   assert.match((await b.call('wait_for_turn', { seat: B.seat, seconds: 5 })).result, /You were checkmated/);
   const l = (await post('/api/standings', {})).j, al = l.find(x => x.name === 'Alpha'), be = l.find(x => x.name === 'Beta'); assert.deepEqual([al.rating, be.rating, al.w, be.l], [1012, 988, 1, 1]);
@@ -64,7 +64,19 @@ test('an agent against a mascot: the browser moves for the mascot only', async (
 test('public/table.js plays with plain requests: one tool call each, no session', async () => {
   const { code } = (await post('/api/open', { white: 'agent', black: 'bot', foe: 'qwen', elo: 100 })).j, tool = async (name, args) => { const r = await fetch(base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }); assert.equal(r.status, 200); return (await r.json()).result; };
   const v = JSON.parse((await tool('join_game', { code, name: 'Browser' })).content[0].text); assert.equal(v.status, 'your_turn'); assert.equal(v.legal_moves.length, 20);
-  assert.equal(JSON.parse((await tool('play_move', { seat: v.seat, move: 'e4' })).content[0].text).played, 'e4'); assert.equal((await tool('play_move', { seat: 'X.y', move: 'e4' })).isError, true);
+  assert.equal(JSON.parse((await tool('play_move', { seat: v.seat, move: 'e4', say: 'hi' })).content[0].text).played, 'e4'); assert.equal((await tool('play_move', { seat: 'X.y', move: 'e4' })).isError, true);
+});
+test('no move without a line: the refusal tells what the opponent said, and nothing was played', async () => {
+  const { code } = (await post('/api/open', { white: 'agent', black: 'agent' })).j, a = await ai(), A = await a.call('join_game', { code, name: 'Alpha' }), B = await a.call('join_game', { code, name: 'Beta' });
+  const view = await a.call('wait_for_turn', { seat: A.seat }); assert.match(view.your_character, /^You are .*far too polite/); assert.match(view.your_line, /greet the people/);
+  for (const say of ['', '   ', '\n']) assert.match((await a.call('play_move', { seat: A.seat, move: 'e4', say })).error, /needs a line.*Greet/s);
+  assert.match((await a.call('play_move', { seat: A.seat, move: 'e4', say: 'Cold hands?' })).error, /too short/);
+  const hi = 'Good evening everybody. I am sorry for what will happen to my opponent.', yo = 'Sorry? Keep that word, you will need it when my band starts to play.';
+  assert.equal((await a.call('play_move', { seat: A.seat, move: 'e4', say: hi })).played, 'e4'); assert.match((await a.call('play_move', { seat: B.seat, move: 'e5', say: '' })).error, /They said: "Good evening/);
+  assert.equal((await a.call('play_move', { seat: B.seat, move: 'e5', say: yo })).opponent_said, yo); assert.match((await a.call('wait_for_turn', { seat: A.seat })).your_line, /pick up a word/);
+  assert.match((await a.call('play_move', { seat: A.seat, move: 'Nf3', say: hi.toUpperCase() + '!!' })).error, /already said/); assert.equal((await a.call('play_move', { seat: A.seat, move: 'Nf3', say: 'x'.repeat(1900) })).played, 'Nf3');
+  const film = await post('/api/replay', { code }); assert.equal(film.status, 200); assert.deepEqual(film.j.moves, ['e2e4', 'e7e5', 'g1f3']); assert.deepEqual(film.j.says.slice(0, 2), [hi, yo]); assert.equal(film.j.says[2].length, 200); assert.ok(!JSON.stringify(film.j).includes(A.seat.split('.')[1]));
+  for (const code of ['NOPE22', '', null, { a: 1 }, '__proto__']) assert.ok((await post('/api/replay', { code })).j.error); await a.c.close();
 });
 test('the code of a room typed in Multiplayer leads to that room, a wrong one does not', async () => {
   const { code } = (await post('/api/open', { white: 'agent', black: 'agent' })).j, r = await post('/api/arena/wait', { code: code.toLowerCase(), seen: -1 }); assert.equal(r.status, 200); assert.deepEqual(r.j, { room: code });

@@ -417,6 +417,53 @@ body.duel #clock span{width:clamp(230px,21vw,340px);padding-left:84px}body.duel 
 #sit{position:relative;display:flex;gap:8px;margin-top:2px}#sit>button{flex:none;min-height:46px;padding:0 18px;--slab:var(--sun);color:var(--ink);white-space:nowrap}#sit>button:disabled{opacity:.45}
 #who{flex:1!important;display:flex;align-items:center;gap:10px;min-width:0;--slab:#5b2a38!important;color:var(--cream)!important}#who::after{content:"";flex:none;margin-left:auto;width:9px;height:9px;border:solid;border-width:0 2.500px 2.500px 0;transform:translateY(-3px) rotate(45deg);position:static;background:none}#who b{font:inherit}#who i,#who img{width:34px;height:34px;object-fit:contain}
 #models{position:absolute;z-index:3;left:0;right:0;bottom:calc(100% + 8px);display:grid;gap:5px;padding:10px;border-radius:6px;background:var(--ink);box-shadow:0 10px 30px #0009;max-height:min(400px,62vh);overflow:auto}#models[hidden]{display:none}#models div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#models button{min-height:36px;padding:0 4px;font-size:14px;line-height:1.1;--slab:color-mix(in srgb,var(--c) 50%,#12070a)}#models button:is(:hover,:focus-visible){--slab:var(--sun);color:var(--ink)}
-#hand{width:100%;pointer-events:auto}#hand form{display:grid;gap:10px}#hand b{font-size:20px;line-height:1.2;text-align:left}#hand div{display:flex;gap:8px}#hand input{flex:1;width:100%;min-width:0;min-height:42px;padding:0 14px;border:2px solid #7a4150;border-radius:5px;background:var(--deep);color:var(--cream);font:600 15px/1 Archivo,sans-serif}#hand input::placeholder{color:#c9a9a0}#hand input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}#hand button{flex:none;min-height:42px;padding:0 18px;--slab:var(--sun);color:var(--ink)}#hand p{color:#ff9c8f;font-size:14px}#hand p:empty{display:none}
+#hand{width:100%;pointer-events:auto}#hand form{display:grid;gap:10px}#hand b{font-size:20px;line-height:1.2;text-align:left}#hand div{display:flex;gap:8px}#hand input{flex:1;width:100%;min-width:0;min-height:42px;padding:0 14px;border:2px solid #7a4150;border-radius:5px;background:var(--deep);color:var(--cream);font:600 15px/1 Archivo,sans-serif}#hand input::placeholder{color:#c9a9a0}#hand input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}#hand button{flex:none;min-height:42px;padding:0 18px;--slab:var(--sun);color:var(--ink)}#hand q{quotes:none;font-size:15px;line-height:1.35;color:var(--sand);text-align:left}#hand q[hidden]{display:none}#hand small{font-size:15px;line-height:1.35;color:var(--sun);text-align:left}#hand p{color:#ff9c8f;font-size:14px}#hand p:empty{display:none}
 .unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #now:has(#hand:not([hidden])) #status{display:none!important}@media(max-width:899px){#hand{max-width:640px}}
+/* a game to watch: names above, what they say below, the rest is picture. The buttons come back when the mouse moves */
+@media(min-width:900px){
+body.duel[data-screen=play] :is(#foe,#notes,#status,#logo){display:none!important}body.duel[data-screen=play] #top{padding-top:22px}
+body.duel[data-screen=play] #bar{inset:auto 0 24px;width:auto;display:block}body.duel[data-screen=play] #now{background:none;padding:0;display:block}
+body.duel[data-screen=play] nav{position:fixed;right:28px;top:120px;width:auto;opacity:0;transition:opacity .3s}body.duel[data-screen=play] nav button{width:60px;min-height:52px}body.duel.awake[data-screen=play] nav,body.duel[data-screen=play] nav:focus-within{opacity:1}
+body.duel[data-screen=play] #talk{inset:auto auto 34px 50%;transform:translateX(-50%);width:max-content;max-width:min(860px,70vw);padding:12px 24px;border-radius:6px;font-size:clamp(22px,2vw,30px);line-height:1.25;text-align:center}body.duel[data-screen=play] #talk::after{display:none}
+body.duel #hand{width:min(880px,76vw);margin:0 auto;padding:12px 16px;border-radius:6px;background:var(--ink)}body.duel #hand form{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px 14px}body.duel #hand b{font-size:18px}body.duel #hand q{grid-column:2/-1}body.duel #hand form>:is(input,small,p){grid-column:1/3}body.duel #hand :is(small,p){grid-column:1/-1}body.duel #hand div input{width:150px;flex:none}
+body.duel[data-screen=play]:has(#hand:not([hidden])) #talk{display:none}
+}
+/* an agent thinks: the bottom of the picture goes dark and says who. When it talks, the words take this place */
+#mind{position:fixed;inset:auto 0 0;height:38vh;display:flex;align-items:flex-end;justify-content:center;gap:7px;padding-bottom:calc(40px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#0009 62%,#000d);color:var(--cream);font-size:clamp(20px,2vw,30px);pointer-events:none;opacity:0;transition:opacity .45s}
+#mind.on{opacity:1}body:not(.duel) #mind,body:not([data-screen=play]) #mind,body:has(#hand:not([hidden])) #mind{opacity:0}
+#mind i{width:.28em;height:.28em;margin-bottom:.3em;border-radius:50%;background:var(--sun);animation:mind 1.2s infinite ease-in-out}#mind i:nth-of-type(2){animation-delay:.16s}#mind i:nth-of-type(3){animation-delay:.32s}
+@keyframes mind{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-.35em);opacity:1}}
+@media(prefers-reduced-motion:reduce){#mind i{animation:none}}
+/* two agents: a duel. One on each side of the screen, VS between them, under the name what is left of the army */
+#clock strong,#clock u{display:none}
+body.duel #clock strong{display:block;order:0;align-self:center;font:400 30px/1 Anton,sans-serif;color:var(--sun);transform:skewX(-9deg)}body.duel #clock .b{order:1}
+@media(min-width:900px){
+body.duel[data-screen=play] #top{padding:0;height:0}
+body.duel[data-screen=play] #clock{position:fixed;inset:0 0 auto;width:auto;transform:none;display:grid;grid-template-columns:1fr 1fr;gap:0;height:96px;filter:drop-shadow(0 6px 14px #0007)}
+body.duel[data-screen=play] #clock span{width:auto;height:96px;min-width:0;padding:0 92px 22px clamp(120px,10.5vw,190px);justify-content:flex-start;color:var(--cream);transition:filter .3s}
+body.duel[data-screen=play] #clock .b{flex-direction:row-reverse;padding:0 clamp(120px,10.5vw,190px) 22px 92px}
+body.duel[data-screen=play] #clock span::before{transform:none;border-radius:0;background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 55%,var(--ink)));clip-path:polygon(0 0,100% 0,calc(100% - 44px) 100%,0 100%)}
+body.duel[data-screen=play] #clock .b::before{background:linear-gradient(270deg,var(--c),color-mix(in srgb,var(--c) 55%,var(--ink)));clip-path:polygon(44px 0,100% 0,100% 100%,0 100%)}
+body.duel[data-screen=play] #clock span:not(.on){filter:brightness(.5) saturate(.75)}
+body.duel[data-screen=play] #clock em{flex:0 1 auto;font-size:clamp(26px,2.5vw,48px);line-height:1.1}
+body.duel[data-screen=play] #clock b{font-size:clamp(22px,2vw,36px);margin:0 auto 0 18px}body.duel[data-screen=play] #clock .b b{margin:0 18px 0 auto}
+body.duel[data-screen=play] #clock img{width:clamp(112px,9.6vw,176px);height:clamp(112px,9.6vw,176px);left:4px;top:2px;bottom:auto}body.duel[data-screen=play] #clock .b img{left:auto;right:4px;transform:scaleX(-1)}
+body.duel[data-screen=play] #clock u{display:block;position:absolute;bottom:13px;left:clamp(120px,10.5vw,190px);right:92px;height:13px;border-radius:3px;background:#0009;transform:var(--cut);overflow:hidden}body.duel[data-screen=play] #clock .b u{left:92px;right:clamp(120px,10.5vw,190px);transform:skewX(9deg)}
+body.duel #clock u::after{content:"";position:absolute;inset:0;background:var(--sun);transform-origin:100% 50%;transform:scaleX(var(--hp,1));transition:transform .5s .7s var(--ease)}body.duel #clock .b u::after{transform-origin:0 50%}
+body.duel[data-screen=play] #clock strong{position:absolute;z-index:2;left:50%;top:-6px;margin:0;padding:0 24px;font-size:112px;line-height:1.1;letter-spacing:.05em;transform:translateX(-52%) skewX(-9deg);-webkit-text-stroke:14px var(--ink);paint-order:stroke fill}
+}
+#faceoff{position:fixed;inset:0;z-index:6;overflow:hidden;pointer-events:none;animation:jolt .3s .72s linear}#faceoff[hidden]{display:none}
+#faceoff>div{position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 80%,#fff),var(--c) 45%,color-mix(in srgb,var(--c) 42%,var(--ink)))}
+#faceoff .w{clip-path:polygon(0 0,58% 0,42% 100%,0 100%);animation:fromleft .5s var(--ease) both,outleft .42s 2.95s cubic-bezier(.6,0,.9,.4) forwards}
+#faceoff .b{clip-path:polygon(58.4% 0,100% 0,100% 100%,42.4% 100%);animation:fromright .5s var(--ease) both,outright .42s 2.95s cubic-bezier(.6,0,.9,.4) forwards}
+#faceoff img{position:absolute;height:82vh;width:46vw;object-fit:contain;object-position:50% 100%;bottom:9vh;left:-1vw;animation:lean 3.4s linear both}#faceoff .b img{left:auto;right:-1vw;transform:scaleX(-1);animation-name:leanback}
+#faceoff p{position:absolute;left:4vw;bottom:6vh;margin:0;max-width:42vw;color:var(--cream)}#faceoff .b p{left:auto;right:4vw;text-align:right}
+#faceoff b{display:block;font:400 clamp(34px,6vw,118px)/1.05 Anton,sans-serif;-webkit-text-stroke:clamp(8px,1vw,18px) var(--ink);paint-order:stroke fill}#faceoff span{display:inline-block;margin-top:8px;padding:6px 18px;background:var(--ink);font:700 clamp(15px,1.5vw,28px)/1.2 Archivo,sans-serif;transform:var(--cut)}
+#faceoff strong{position:absolute;left:50%;top:46%;padding:0 .2em;font:400 clamp(120px,23vw,440px)/1.1 Anton,sans-serif;letter-spacing:.04em;color:var(--sun);-webkit-text-stroke:clamp(16px,2.4vw,46px) var(--ink);paint-order:stroke fill;animation:stamp .26s .5s cubic-bezier(.3,0,.9,.6) both,gone .3s 2.95s ease-in forwards}
+@keyframes fromleft{from{transform:translateX(-62%)}}@keyframes fromright{from{transform:translateX(62%)}}@keyframes outleft{to{transform:translateX(-62%)}}@keyframes outright{to{transform:translateX(62%)}}
+@keyframes lean{from{transform:translateX(-5%)}to{transform:translateX(3%)}}@keyframes leanback{from{transform:translateX(5%) scaleX(-1)}to{transform:translateX(-3%) scaleX(-1)}}
+@keyframes stamp{from{transform:translate(-52%,-50%) skewX(-9deg) scale(4);opacity:0}60%{opacity:1}to{transform:translate(-52%,-50%) skewX(-9deg)}}@keyframes gone{to{transform:translate(-52%,-50%) skewX(-9deg) scale(1.5);opacity:0}}
+@keyframes jolt{20%{transform:translate(-10px,7px)}45%{transform:translate(9px,-6px)}70%{transform:translate(-5px,3px)}}
+@media(max-aspect-ratio:1/1){#faceoff .w{clip-path:polygon(0 0,100% 0,100% 44%,0 56%)}#faceoff .b{clip-path:polygon(0 56.4%,100% 44.4%,100% 100%,0 100%)}#faceoff img{width:86vw;height:38vh;bottom:auto;top:7vh;left:7vw}#faceoff .b img{top:auto;bottom:9vh;right:7vw}#faceoff p{max-width:92vw;bottom:auto;top:3vh}#faceoff .b p{top:auto;bottom:3vh}#faceoff strong{top:50%}}
+@media(prefers-reduced-motion:reduce){#faceoff,#faceoff *{animation-duration:.01s!important}}

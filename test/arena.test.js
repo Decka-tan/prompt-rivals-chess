@@ -17,7 +17,7 @@ before(async () => { srv = createServer(async (q, s) => { if (!(await handle(q, 
 after(() => { rest(); srv.closeAllConnections(); srv.close(); rmSync(DATA, { recursive: true }); });
 const raw = async (what, body, headers = {}) => { const r = await fetch(`${base}/api/arena/${what}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: r.status, j: await r.json() }; };
 const post = async (what, body) => { const r = await raw(what, body); assert.equal(r.status, 200, `${what} ${JSON.stringify(r.j)}`); return r.j; };
-const ai = async () => { const c = new Client({ name: 't', version: '1' }); await c.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'))); return { c, call: async (name, args) => { const r = await c.callTool({ name, arguments: args }); const t = r.content[0].text; return r.isError ? { error: t } : JSON.parse(t); } }; };
+const ai = async () => { const c = new Client({ name: 't', version: '1' }); await c.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'))); return { c, call: async (name, args) => { const r = await c.callTool({ name, arguments: name === 'play_move' ? { say: 'ha', ...args } : args }); const t = r.content[0].text; return r.isError ? { error: t } : JSON.parse(t); } }; };
 const until = async (code, ok, ms = 20000) => { let v = await post('wait', { code, seen: -1 }); const end = Date.now() + ms; while (!ok(v)) { assert.ok(Date.now() < end, 'waited too long: ' + JSON.stringify(v).slice(0, 600)); v = await post('wait', { code, seen: v.version }); } return v; };
 const pause = ms => new Promise(r => setTimeout(r, ms));
 /** white = who plays white, moves in from-to */

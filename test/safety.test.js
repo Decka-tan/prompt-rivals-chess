@@ -48,7 +48,7 @@ test('a restart: tables, seats, moves and clocks come back, the file is private,
   const all = JSON.parse(readFileSync(file, 'utf8')); all.arenas.push({ code: 'ZZZZZZ' }, null, { ...all.arenas.at(-1), code: 'ZZZZZ2', matches: [{ lans: ['e2e5'] }] }); writeFileSync(file, JSON.stringify(all));
   arena.close(arena.find(a.code)); rooms.close(rooms.asPlayer(r.code, r.key)); assert.throws(() => arena.find(a.code)); const n = store.load(); assert.ok(n >= 2);
   const v = arena.view(arena.find(a.code)), m = v.matches[0]; assert.deepEqual(m.moves, ['e2e4', 'e7e5', 'g1f3']); assert.ok(m.clock.b > 178 && m.clock.w > 178 && m.clock.wait > 3, 'nobody pays for the restart'); go(b, 'b8c6', 3); go(w, 'f1b5', 4); assert.equal(arena.view(arena.find(a.code)).matches[0].moves.length, 5);
-  assert.equal(rooms.agentMove(rooms.asAgent(s.seat), 'd5').played, 'd5'); assert.throws(() => arena.find('ZZZZZ2')); arena.close(arena.find(a.code));
+  assert.equal(rooms.agentMove(rooms.asAgent(s.seat), 'd5', 'hi').played, 'd5'); assert.throws(() => arena.find('ZZZZZ2')); arena.close(arena.find(a.code));
 });
 test('mascots do not think while nobody looks', async () => {
   const c = arena.open({ format: 'duel' }), a = arena.asHost(c.code, c.key); arena.addBot(a, { foe: 'qwen', elo: 100 }); arena.addBot(a, { foe: 'glm', elo: 100 }); a.seen = Date.now() - 120e3; arena.start(a); await new Promise(r => setTimeout(r, 2500)); assert.equal(a.matches[0].lans.length, 0); assert.equal(a.matches[0].idle, true);

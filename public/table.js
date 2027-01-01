@@ -44,7 +44,7 @@
   }
   async function play(move) {
     if (busy) return; busy = true; for (const b of $('moves').children) b.disabled = true; $('error').textContent = '';
-    try { const v = await tool('play_move', { seat, move, say: $('say').value.trim() || undefined }); $('say').value = ''; show(v); } catch (e) { $('error').textContent = e.told ? e.message : 'No connection to the server, trying again.'; if (!e.told) await pause(1500); } // follow() then shows what the server really has
+    try { const v = await tool('play_move', { seat, move, say: $('say').value.trim() }); $('say').value = ''; show(v); } catch (e) { $('error').textContent = e.told ? e.message : 'No connection to the server, trying again.'; if (!e.told) await pause(1500); } // follow() then shows what the server really has
     busy = false; follow();
   }
   $('join').onsubmit = async e => {

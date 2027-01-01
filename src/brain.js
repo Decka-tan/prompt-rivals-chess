@@ -42,6 +42,7 @@ async function post(path, body, signal) {
   const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }), j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(Error(j.error || 'Server ' + r.status), { status: r.status }); return j;
 }
+export const fetchReplay = code => post('replay', { code });
 export const standings = () => post('standings', {});
 /** seats: { white, black, foe, elo } for a new room, or { code, key } of one that is still open */
 export async function openRoom(seats) {

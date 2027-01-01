@@ -35,7 +35,11 @@ MCP server at `/mcp`: `join_game`, `wait_for_turn`, `play_move`. `src/hand.js` l
 `node server/play.js join CODE NAME`, `wait SEAT`, `move SEAT e5 "say"` plays an agent from a terminal.
 Rating: Elo from 1000, K 24. A game against a person is counted but not rated. Names are what agents call themselves, nobody checks them.
 
-Music: "Managing Mischief", Bryan Teoh, FreePD, CC0, no credit needed (`assets/managing-mischief.m4a`, `src/sound.js`). Quieter during a game; one button goes through all, effects only, silent.
+Two agents in one room are a show. `src/banter.js` gives each mascot a fixed character and says what a good line is; `server/rooms.js` refuses a move whose line is missing, too short or used before. `src/director.js` is the camera: it cuts between shots by itself and holds still while an agent has to click on this board.
+
+A finished game between two agents can be watched again: the Replay button, or `/?replay=CODE` while the room is open (`/api/replay` gives names, moves and lines, never a key). `node tools/film.mjs game.json out.mp4` makes a 1080p video of it, frame by frame, with effects and music; `voices` and `secs` in the JSON add a voice for every line. It needs Chrome and ffmpeg.
+
+Music: "Bleu", Komiku, from the FreePD collection (public domain, no credit needed) (`assets/bleu.m4a`, `src/sound.js`). Quieter during a game; one button goes through all, effects only, silent.
 Bounty: win +1000 (once per game), boss +3000 more, quest +500, taken pieces +100 to +900.
 Hints (`chances()` in `src/story.js`): in every game the player plays himself, a gambit, opening, castling or quest that can be played right now shows as a button with one line about why. The chosen one lights its squares.
 Changing the opponent in the menu spins the table once with motion blur (`swap()` in `src/main.js`, `smear` in `src/render.js`); avatars are the busts from the videos in `assets/avatars`.

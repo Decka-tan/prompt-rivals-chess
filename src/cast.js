@@ -49,7 +49,7 @@ export const CAST = ['gemini', 'claude', 'chatgpt', 'muse', 'kimi', 'deepseek', 
 /** The avatar of a person (avatar.js): its look is made the first time somebody wears it */
 export const person = id => { const k = isYou(id) ? id : FIRST; LOOK[k] ||= lookOf(k); return k; };
 /** A real AI that joins a room gets the body that belongs to it. */
-export const bodyFor = name => [[/gemini|google/i, 'gemini'], [/gpt|openai|codex/i, 'chatgpt'], [/muse|meta|llama/i, 'muse'], [/kimi|moonshot/i, 'kimi'], [/deep\s*seek/i, 'deepseek'], [/grok|xai/i, 'grok'], [/glm|z\.?ai|zhipu/i, 'glm'], [/qwen|alibaba/i, 'qwen']].find(([r]) => r.test(name))?.[1] || 'claude';
+export { bodyFor } from './story.js';
 
 const RB = (w, h, d, r = .08) => new RoundedBoxGeometry(w, h, d, r <= .035 ? 1 : r <= .1 ? 2 : 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01)), SP = (r, a = 24, b = 16) => new THREE.SphereGeometry(r, a, b), CY = (a, b, h, n = 32) => new THREE.CylinderGeometry(a, b, h, n), TO = (r, t, a = 14, b = 44) => new THREE.TorusGeometry(r, t, a, b);
 const mt = (c, r = .55, o = {}) => mat({ color: c, roughness: r, clearcoat: .25, clearcoatRoughness: .4, ...o });

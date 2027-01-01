@@ -1,7 +1,7 @@
 // Small wooden sounds made in code, and the song of the channel: "Managing Mischief", Bryan Teoh, FreePD, CC0 (no credit needed).
-import SONG from '../assets/managing-mischief.m4a';
-let ac, on = true, noise, song, vol, music = true, level = .5, tune = 1, force = 1, out;
-const bus = () => { if (!out) { out = ac.createGain(); out.gain.value = force; out.connect(ac.destination); } return out; }; // every effect goes through here
+import SONG from '../assets/bleu.m4a';
+let ac, soft, quiet = false, late = 0, score = null, on = true, noise, song, vol, music = true, level = .5, tune = 1, force = 1, out;
+const bus = () => { if (!out) { out = ac.createGain(); out.gain.value = force; out.connect(ac.destination); soft = ac.createGain(); soft.gain.value = .3; soft.connect(out); } return quiet ? soft : out; }; // every effect goes through here
 /** How loud, 0 to 1 each */
 export const setVolume = (m, e) => { tune = m; force = e; if (out) out.gain.value = e; loud(.05); };
 const loud = (t = .6) => vol?.gain.setTargetAtTime(on && music ? level * tune : 0, ac.currentTime, t);
@@ -18,20 +18,20 @@ export function unlock() {
   if (!noise) { noise = ac.createBuffer(1, ac.sampleRate * .3, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
 }
 function knock(at, f, vol, len = .09) {
-  const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(), n = ac.createBufferSource(), b = ac.createBiquadFilter(), h = ac.createGain();
+  const t = ac.currentTime + late + at, o = ac.createOscillator(), g = ac.createGain(), n = ac.createBufferSource(), b = ac.createBiquadFilter(), h = ac.createGain();
   o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f, t + .03); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0008, t + len);
   n.buffer = noise; b.type = 'bandpass'; b.frequency.value = f * 6; b.Q.value = 1.2; h.gain.setValueAtTime(vol * .7, t); h.gain.exponentialRampToValueAtTime(.0008, t + len * .4);
   o.connect(g).connect(bus()); n.connect(b).connect(h).connect(bus()); o.start(t); o.stop(t + len); n.start(t); n.stop(t + len);
 }
-function tone(at, f, vol, len) { const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(bus()); o.start(t); o.stop(t + len); }
+function tone(at, f, vol, len) { const t = ac.currentTime + late + at, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(bus()); o.start(t); o.stop(t + len); }
 // a sweep: start and end frequency, wave shape, optional wobble
 function sweep(at, a, b, vol, len, type = 'sine', wob = 0, deep = 0) {
-  const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, b), t + len);
+  const t = ac.currentTime + late + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, b), t + len);
   if (wob) { const l = ac.createOscillator(), d = ac.createGain(); l.frequency.value = wob; d.gain.value = deep; l.connect(d).connect(o.frequency); l.start(t); l.stop(t + len); }
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.02, len / 4)); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(bus()); o.start(t); o.stop(t + len);
 }
 function air(at, a, b, vol, len, q = 1, type = 'bandpass') { // filtered noise
-  const t = ac.currentTime + at, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = noise; n.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(a, t); f.frequency.exponentialRampToValueAtTime(b, t + len);
+  const t = ac.currentTime + late + at, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); n.buffer = noise; n.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(a, t); f.frequency.exponentialRampToValueAtTime(b, t + len);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + len * .25); g.gain.exponentialRampToValueAtTime(.0008, t + len); n.connect(f).connect(g).connect(bus()); n.start(t); n.stop(t + len);
 }
 const S = {
@@ -46,4 +46,14 @@ const S = {
   beat: () => { knock(0, 92, .3, .14); knock(.14, 420, .05, .04); },
   check: () => { tone(0, 660, .16, .16); tone(.12, 880, .16, .26); }, win: () => [523, 659, 784, 1047].forEach((f, i) => tone(i * .11, f, .16, .34)), lose: () => [392, 330, 262].forEach((f, i) => tone(i * .17, f, .16, .4)),
 };
-export const play = k => { if (on && ac && ac.state === 'running') S[k](); };
+export const play = k => { score?.push({ k, quiet, at: score.now() }); if (on && ac && ac.state === 'running') S[k](); };
+/** The little scenes of the taken pieces: they stay under the rest */
+export const playSoft = k => { quiet = true; play(k); quiet = false; };
+// for tools/film.mjs: writes down which sound plays when, then plays all of them into a file (a wave of 48 kHz as base64)
+export const noteSounds = now => { score = Object.assign([], { now }); return score; };
+export async function playScore(seconds) {
+  const was = [ac, out, soft, noise], l = score; score = null; ac = new OfflineAudioContext(1, Math.ceil(seconds * 48000), 48000); out = null;
+  noise = ac.createBuffer(1, ac.sampleRate * .3, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  for (const e of l) { late = e.at; quiet = e.quiet; S[e.k](); } late = 0; quiet = false; const x = (await ac.startRendering()).getChannelData(0); [ac, out, soft, noise] = was;
+  const w = new Int16Array(x.length); for (let i = 0; i < x.length; i++) w[i] = Math.max(-1, Math.min(1, x[i])) * 32767; const b = new Uint8Array(w.buffer); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(t);
+}

@@ -17,11 +17,13 @@
 <header id="top">
   <img id="logo" src="/assets/logo-nama-transparan-putih.svg" alt="Prompt Rivals" width="124" height="50">
   <div id="foe"><i></i><b>ChatGPT</b><span></span></div>
-  <div id="clock" hidden role="timer"><span class="b"><i></i><em></em><b></b></span><span class="w"><i></i><em></em><b></b></span></div>
+  <div id="clock" hidden role="timer"><span class="b"><i></i><em></em><u></u><b></b></span><span class="w"><i></i><em></em><u></u><b></b></span><strong aria-hidden="true">VS</strong></div>
 </header>
+<div id="faceoff" aria-hidden="true" hidden><div class="w"><img alt=""><p><b></b><span></span></p></div><div class="b"><img alt=""><p><b></b><span></span></p></div><strong>VS</strong></div>
 <div id="shout" aria-hidden="true"></div>
 <p id="gain" role="status" aria-live="polite"></p>
 <p id="talk" role="status" aria-live="polite" hidden></p>
+<p id="mind" aria-hidden="true"><b></b><i></i><i></i><i></i></p>
 <footer id="bar" hidden>
   <div id="now">
     <p id="goal" hidden></p>
@@ -99,7 +101,7 @@
 <section id="end" hidden>
   <div id="verdict"><i></i><h2></h2><p></p><dl></dl><strong id="newRecord"></strong></div>
   <button id="rematch" type="button">Main lagi</button>
-  <div class="row"><button id="change" type="button">Ganti lawan</button><button id="look" type="button" data-en="See board">Liat papan</button></div>
+  <div class="row"><button id="film" type="button" hidden>Replay</button><button id="change" type="button">Ganti lawan</button><button id="look" type="button" data-en="See board">Liat papan</button></div>
 </section>
 <script type="module" src="/src/main.js"></script>
 </body>

@@ -138,6 +138,9 @@ export async function createWorld(canvas) {
   function graphics(m) { gfx = m; picture.quality = m === 'low' ? 0 : m === 'high' ? 2 : speed.level.quality; sharp = m === 'auto' ? speed.level.sharp : 1; again = true; layout(); if (picture.quality) reflections(); }
   /** Where the edge of the free picture meets the table at depth z, on the right side of the normal view */
   function edge(z) { const v = views.seat; if (!v) return 6.5; const c = cam.clone(); c.clearViewOffset(); c.updateProjectionMatrix(); c.position.copy(v.look).addScaledVector(aim(0, v.pitch), v.d); c.lookAt(v.look); c.updateMatrixWorld(); const a = V(5, 0, z).project(c).x / 5; return (1 - (safe.left + safe.right) / W - 12 / W) / a; }
+  let spec = null, held = 0; // the shot of the director (director.js) and for how long it is on
+  /** Cuts to this shot, or gives the camera back with null */
+  function shoot(s) { if (!s && !spec) return; spec = s; held = 0; now = null; lite.stale(); if (s) views.shot = fit(s.pitch, s.look, s.pts, s.yaw); }
   function layout() {
     const resized = W !== innerWidth || H !== innerHeight || again; again = false; W = innerWidth; H = innerHeight;
     if (resized) { dpr = Math.min(devicePixelRatio || 1, gfx === 'high' ? 2 : phone && picture.quality ? 1.75 : 1.5) * sharp; R.setPixelRatio(dpr); R.setSize(W, H, false); picture.size(W * dpr, H * dpr); cam.aspect = W / H; cam.updateProjectionMatrix(); now = null; }
@@ -145,7 +148,7 @@ export async function createWorld(canvas) {
     views.seat = fit(lerp(.66, .92, tall), V(0, .5, -1), [...box, ...face, ...(tall > .5 ? beside : [])]);
     views.side = fit(lerp(.5, .78, tall), V(0, .6, 0), [...box, ...pair], lerp(1.2, .62, tall));
     views.face = fit(lerp(.3, .36, tall), V(0, 2.4, -4), hero); // close to the mascot, for choosing one
-    views.top = fit(1.36, V(0, 0, 0), box);
+    views.top = fit(1.36, V(0, 0, 0), box); if (spec) views.shot = fit(spec.pitch, spec.look, spec.pts, spec.yaw);
   }
   // free camera: turn, tilt and zoom on top of the normal view. home() brings it back
   const orbit = { yaw: 0, pitch: 0, zoom: 1, held: false }, goal = { yaw: 0, pitch: 0, zoom: 1 }, LOW = .06, HIGH = 1.5;
@@ -161,13 +164,13 @@ export async function createWorld(canvas) {
     glide(dt); shake *= Math.exp(-dt * 9);
     if (film) { film(cam, W, H, t, shake); still.rotation.y = scene.environmentRotation.y = 0; picture.spin = 0; heaven.position.copy(cam.position).multiplyScalar(Math.max(0, 1 - 30 / Math.max(30, cam.position.length()))); cam.updateMatrixWorld(); return; }
     mix += (want - mix) * (1 - Math.exp(-dt * 7)); if (Math.abs(want - mix) < .001) mix = want;
-    const a = duel ? views.side : near ? views.face : views.seat, b = views.top, k = smooth(mix), e = now ? 1 - Math.exp(-dt * 7) : 1, sway = calm || !api.sways || !picture.quality ? 0 : (1 - k) * .012;
+    if (spec) held += dt; const a = spec ? views.shot : duel ? views.side : near ? views.face : views.seat, b = views.top, k = smooth(mix), e = now ? 1 - Math.exp(-dt * 7) : 1, sway = calm || !api.sways || !picture.quality ? 0 : (1 - k) * .012;
     now ||= { look: V(0, 0, 0), yaw: 0, pitch: 0, d: 0, ox: 0, oy: 0 };
     for (const n of KEYS) now[n] += (lerp(a[n], b[n], k) - now[n]) * e; now.look.lerp(a.look.clone().lerp(b.look, k), e);
     const f = 1 - Math.exp(-dt * (orbit.held ? 26 : 7)); for (const n in goal) orbit[n] += (goal[n] - orbit[n]) * f;
     const at = now.look.clone().lerp(V(0, .4, 0), clamp(Math.abs(orbit.yaw) / 1.2)).applyAxisAngle(UP, turned); // turning goes round the middle of the board
     still.rotation.y = scene.environmentRotation.y = turned; picture.spin = clamp((turned - turnedWas) / Math.max(dt, .004) * .03, -.75, .75); turnedWas = turned;
-    cam.position.copy(at).addScaledVector(aim(now.yaw + orbit.yaw + turned, clamp(now.pitch + orbit.pitch, LOW, HIGH)), now.d * orbit.zoom); cam.lookAt(at);
+    const go = spec && !calm ? 1 - Math.exp(-held / 6) : 0; cam.position.copy(at).addScaledVector(aim(now.yaw + orbit.yaw + turned + (spec?.drift || 0) * 6 * go, clamp(now.pitch + orbit.pitch, LOW, HIGH)), now.d * orbit.zoom * (1 - (spec?.push || 0) * go)); cam.lookAt(at);
     cam.position.x += Math.sin(t * .45) * sway * 14; cam.rotateY(Math.sin(t * .45) * sway * .8); if (shake > .01) { cam.position.y += Math.sin(t * 83) * .09 * shake; cam.position.x += Math.sin(t * 67 + 1) * .07 * shake; }
     if (turned) lite.stale(); heaven.position.copy(cam.position).multiplyScalar(Math.max(0, 1 - 30 / Math.max(30, cam.position.length()))); // on a tall phone the camera stands far off: the sky comes along
     cam.setViewOffset(W, H, now.ox, now.oy, W, H); cam.updateMatrixWorld();
@@ -181,6 +184,6 @@ export async function createWorld(canvas) {
   { const box = (w, h, d, y, z = 0) => new THREE.BoxGeometry(w, h, d).translate(0, y, z), l = [box(8, .1, 8, -.051), box(9.5, .42, 9.5, -.235), box(17, .46, 13.2, -.68, .4)]; for (const x of [-7.5, 7.5]) for (const z of [-5.2, 6]) l.push(new THREE.CylinderGeometry(.36, .2, FLOOR * -1 - .9, 10).translate(x, (FLOOR - .9) / 2, z)); lite.blocks = merge(l); }
   /** Gets a body ready before it is seen: shapes for the light way, shaders for the full one */
   const prepare = all => { if (picture.quality) R.compileAsync(all, cam, scene).catch(() => {}); else lite.prepare(all); };
-  const api = { sways: true, prepare, edge, get light() { return !picture.quality; }, graphics, lights: { key, sun, rim, sky: sky.dim, lamps: k => { for (const s of lamps) s.material.opacity = s.userData.o * k; } }, film: f => { film = f; now = null; cam.layers.set(f ? 1 : 0); }, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; lite.stale(); }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, lite, speed, reflections, draw: (moving = true) => { if (!picture.quality && lite.ready) { R.shadowMap.enabled = false; picture.glass.visible = false; lite.draw(); picture.draw.info = lite.info; return; } R.shadowMap.enabled = true; lite.off(); if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
+  const api = { sways: true, shoot, prepare, edge, get light() { return !picture.quality; }, graphics, lights: { key, sun, rim, sky: sky.dim, lamps: k => { for (const s of lamps) s.material.opacity = s.userData.o * k; } }, film: f => { film = f; now = null; cam.layers.set(f ? 1 : 0); }, setFlip: on => { flipped = on; names[0].visible = !on; names[1].visible = on; lite.stale(); }, whirl: a => { if (!a) turnedWas = 0; turned = a; }, R, scene, cam, add, theme, picture, kick, safe, layout, place, pace, toScreen, toBoard, rim, orbit, goal, turn, zoom, home, setTop: on => { want = on ? 1 : 0; home(); }, setNear: on => { near = on; }, setDuel: on => { duel = on; home(); }, get dpr() { return dpr; }, lite, speed, reflections, draw: (moving = true) => { if (!picture.quality && lite.ready) { R.shadowMap.enabled = false; picture.glass.visible = false; lite.draw(); picture.draw.info = lite.info; return; } R.shadowMap.enabled = true; lite.off(); if (moving || turned || ++quiet % 8 === 0) R.shadowMap.needsUpdate = true; picture.draw(); } };
   return api;
 }

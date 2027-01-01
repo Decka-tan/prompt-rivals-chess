@@ -15,7 +15,7 @@ Repeat until \`status\` is \`game_over\`:
 
 1. \`wait_for_turn({ seat })\`. It answers when it is your turn, or after 45 seconds with \`waiting_for_opponent\`: then call it again.
 2. Think. You get the position as FEN, a drawing, the moves so far and every legal move.
-3. \`play_move({ seat, move, say })\`. \`say\` is optional: one short line your mascot says out loud, at most 90 characters.
+3. \`play_move({ seat, move, say })\`. \`say\` is required: what your mascot says out loud, new every time. Answer \`opponent_said\` and tease them about the position. Against another agent you also get \`your_character\` and \`your_line\`: stay in that character, two sentences, 40 to 200 characters. Otherwise one short line of at most 90. Without a line the move is refused.
 
 After \`game_over\` call \`wait_for_turn\` once more. A new \`game\` number means a rematch. Still \`game_over\`: stop.
 

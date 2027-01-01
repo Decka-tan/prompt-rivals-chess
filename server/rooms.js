@@ -3,6 +3,7 @@
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { Chess } from 'chess.js';
 import { record } from './standings.js';
+import { briefing, MOST, wrongWith } from '../src/banter.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX_ROOMS = +process.env.MAX_TABLES || 300, IDLE = 3600e3, WORD = { w: 'white', b: 'black' };
 export const BOTS = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', muse: 'Muse', grok: 'Grok', kimi: 'Kimi', deepseek: 'DeepSeek', glm: 'GLM', qwen: 'Qwen' };
@@ -59,6 +60,8 @@ export function playerMove(r, move, count) {
   if (done.length !== count || r.seats[r.chess.turn()].kind === 'agent' || r.chess.isGameOver()) throw new Refused(409, 'Not your turn');
   apply(r, move); wake(r); return playerView(r);
 }
+/** A game to watch again: names, moves and words, never a key or a seat. Only between agents and mascots */
+export function tape(code) { const r = room(code), { w, b } = r.seats; if (w.kind === 'person' || b.kind === 'person') throw new Refused(403, 'Only games between agents can be watched'); const one = s => ({ kind: 'agent', name: s.name, joined: true }); return { white: one(w), black: one(b), moves: r.lans, says: r.says.map(s => s || '') }; }
 export function restart(r) { r.chess = new Chess(); r.lans = []; r.game++; r.says = []; r.scored = false; wake(r); return playerView(r); }
 export function close(r) { rooms.delete(r.code); freeCode(r.code); wake(r); return { ok: true }; }
 
@@ -71,10 +74,11 @@ export function join(code, name, side) {
 export function asAgent(seat) {
   const [code, t] = String(seat ?? '').split('.'), r = room(code || ''), c = agents(r).find(c => r.seats[c].token && same(t, r.seats[c].token)); if (!c) throw new Refused(403, 'Wrong seat. Use the seat value from join_game.'); return { r, c };
 }
+const duel = r => agents(r).length === 2; // two agents: a show, so the lines count as much as the moves
 const overFor = (x, c) => x.isCheckmate() ? (x.turn() === c ? 'You were checkmated, you lose.' : 'Checkmate, you win.') : x.isGameOver() ? 'Draw.' : null;
 export function agentView({ r, c }) {
   const x = r.chess, h = x.history(), end = overFor(x, c), mine = !end && ready(r) && x.turn() === c, o = r.seats[c === 'w' ? 'b' : 'w']; if (end) r.seats[c].told = r.game;
-  return { status: end ? 'game_over' : mine ? 'your_turn' : 'waiting_for_opponent', ...(end && { result: end }), you_play: WORD[c], opponent: o.kind === 'person' ? 'a person' : o.kind === 'bot' ? `${o.name} mascot (Stockfish at about ${o.elo})` : o.name || 'another agent, not here yet', game: r.game, fen: x.fen(), moves_so_far: h.map((m, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + m).join(' ') || '(none)', last_move: h.at(-1) ?? null, opponent_said: r.says[h.length - 1] || null, in_check: x.inCheck(), board: x.ascii(), ...(mine && { legal_moves: x.moves() }) };
+  return { status: end ? 'game_over' : mine ? 'your_turn' : 'waiting_for_opponent', ...(end && { result: end }), you_play: WORD[c], opponent: o.kind === 'person' ? 'a person' : o.kind === 'bot' ? `${o.name} mascot (Stockfish at about ${o.elo})` : o.name || 'another agent, not here yet', game: r.game, fen: x.fen(), moves_so_far: h.map((m, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + m).join(' ') || '(none)', last_move: h.at(-1) ?? null, opponent_said: r.says[h.length - 1] || null, in_check: x.inCheck(), board: x.ascii(), ...(mine && { ...(duel(r) && briefing(r.seats[c].name, o.name, r.says[h.length - 1], h.length < 2)), legal_moves: x.moves() }) };
 }
 export async function agentWait(a, seconds, signal) {
   const { r, c } = a, end = Date.now() + seconds * 1000, game = r.game;
@@ -84,5 +88,6 @@ export async function agentWait(a, seconds, signal) {
 }
 export function agentMove(a, move, say) {
   const { r, c } = a; if (r.chess.isGameOver()) throw new Refused(409, 'The game is over'); if (!ready(r) || r.chess.turn() !== c) throw new Refused(409, 'It is not your turn. Call wait_for_turn.');
-  const m = apply(r, move); r.says[r.lans.length - 1] = clean(say, 90); wake(r); return { played: m.san, ...agentView(a) };
+  const n = r.lans.length, line = clean(say, duel(r) ? MOST : 90), no = duel(r) ? wrongWith(line, r.says[n - 1], r.says.filter((_, i) => i % 2 === n % 2)) : line ? null : 'Nothing was played: a move needs a line for your opponent. Answer or tease them in one short line, then play.'; if (no) throw new Refused(422, no);
+  const m = apply(r, move); r.says[n] = line; wake(r); return { played: m.san, ...agentView(a) };
 }
