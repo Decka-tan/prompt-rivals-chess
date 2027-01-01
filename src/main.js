@@ -8,7 +8,7 @@ import { habitsOf } from './stances.js';
 import { LOOK, bodyFor, person } from './cast.js';
 import { COLOURS, HEADS, EXTRAS, build, createPortraits, isYou, parts } from './avatar.js';
 import { createSettings } from './settings.js';
-import { warmUp, engineMove, guideMove, openRoom, standings, fetchReplay } from './brain.js';
+import { warmUp, engineMove, guideMove, openRoom, standings, fetchReplay, whenNewer } from './brain.js';
 import { createArena } from './arena.js';
 import { createHand } from './hand.js';
 import { createDirector } from './director.js';
@@ -259,6 +259,7 @@ function talk(s, c = 'b') { // c = whose words
 const versus = createVersus(world, set.M, { thud: n => { play('knock'); if (n) play('boom'); world.kick(.5); }, whoosh: () => play('whoosh'), part: (p, moving) => { const e = $('faceoff'); e.dataset.part = p || ''; document.body.classList.toggle('versus', !!p && p !== 'both' || !!moving); } });
 const director = createDirector(world, seats, () => started && duel() && !toured && document.body.dataset.screen === 'play' && $('view').getAttribute('aria-pressed') !== 'true', versus);
 const hand = createHand({ box: $('hand'), el, t, stored, keep });
+whenNewer(b => { if (room && hand.at(room.id.code) && going() && sessionStorage.build !== b) { sessionStorage.build = b; location.reload(); } }); // the page an agent plays in keeps itself up to date: its game goes on after the refresh
 async function askRoom(c, sent) { // the agent's next move, or null when this game was left
   const r = room; try { await sent; } catch (e) { if (r.online) return null; throw e; } const n = chess.history().length, no = r.state.game; if (!r.online && r.state.moves.length === n) hand.turn(r.id.code, c, chess.moves({ verbose: true }), r.state.says[n - 1], sides[other(c)].name, n); const v = await r.until(v => v.game !== no || v.moves.length > n, bad => { if (r === room) say(bad ? t('Koneksi putus, nyambung lagi…', 'Connection lost, trying again…') : t(`${sides[c].name} lagi mikir…`, `${sides[c].name} is thinking…`)); }); if (r === room) hand.turn();
   return v && v.game === no ? { move: v.moves[n], line: v.says[n] } : null;
@@ -270,19 +271,22 @@ function next(prev, sent) {
   say(chess.inCheck() ? t('Raja lu kena skak!', 'Your king is in check!') : prev ? `${d(NAME[prev.piece])} ${t('ke', 'to')} ${prev.to.toUpperCase()}. ${t('Giliran lu', 'Your turn')}` : chess.history().length ? t('Giliran lu', 'Your turn') : t('Giliran lu, putih jalan duluan', 'Your turn, white moves first')); paint();
 }
 const mind = name => { const on = !!name && duel(); $('mind').classList.toggle('on', on); if (on) talk(''); if (on) $('mind').firstElementChild.textContent = t(`${name} lagi mikir`, `${name} is thinking`); }; // the dark edge at the bottom while an agent thinks
+let rush = false; // on the page an agent plays in nobody waits for a show: moves go by three times as fast and nobody talks first
 let hush = 0; // until when somebody is still talking
 async function think(c, prev, sent) {
   if (online() && room.state.moves.length > chess.history().length + 3) { replay(); chess.undo(); sync(); next(null); return; } // far behind the real game: jump
   const id = turnId, me = seats[c], { name, kind } = sides[c]; busy = true; thinking = c; director.turn(c, !online() && !room?.replay); /* the camera only looks for new angles in a replay: a live game can take minutes a move */ $('undo').disabled = true;
   wait(Math.max(0, hush - clock)).then(() => { if (id === turnId && !r && !ended) mind(name); }); me.set(chess.inCheck() ? 'panic' : 'think'); say(chess.inCheck() ? t(`${name} kena skak, lagi panik…`, `${name} is in check, panicking…`) : t(`${name} lagi mikir…`, `${name} is thinking…`));
+  const quick = kind === 'agent' && !!room && !room.replay && !online() && hand.at(room.id.code);
   const left = game.clock?.[c] ?? Infinity, book = game.mode === 'story' && nextInBook(); // on a quest the boss follows the book as long as the player does
-  let r; try { [r] = await Promise.all([kind === 'agent' ? askRoom(c, sent) : book ? { move: book.lan } : engineMove(chess, game.elo, left), wait(online() && room.state.moves.length > chess.history().length ? .12 : room?.replay ? Math.max(0, hush - clock) + 1.5 : Math.min(prev?.captured ? 1.1 : .85, left / 25))]); } catch (e) { console.warn(e); if (id === turnId) say(room ? t('Room-nya ketutup. Pencet Menu', 'The room is closed. Press Menu') : t('Mesin caturnya macet, coba refresh', 'The chess engine is stuck, try refresh')); return; }
+  let r; try { [r] = await Promise.all([kind === 'agent' ? askRoom(c, sent) : book ? { move: book.lan } : engineMove(chess, game.elo, left), wait(quick ? 0 : online() && room.state.moves.length > chess.history().length ? .12 : room?.replay ? Math.max(0, hush - clock) + 1.5 : Math.min(prev?.captured ? 1.1 : .85, left / 25))]); } catch (e) { console.warn(e); if (id === turnId) say(room ? t('Room-nya ketutup. Pencet Menu', 'The room is closed. Press Menu') : t('Mesin caturnya macet, coba refresh', 'The chess engine is stuck, try refresh')); return; }
+  if (id === turnId && !r && kind === 'agent' && room && !room.replay && !online()) { newGame(); return; } // somebody started this room over: follow
   if (id !== turnId || !r) return;
   const from = r.move.slice(0, 2), to = r.move.slice(2, 4), told = room && kind === 'bot' ? room.move(r.move, chess.history().length) : null; told?.catch(() => {});
-  mind(null); const show = r.line && duel() && !online(); if (show && clock < hush) { await wait(hush - clock); if (id !== turnId) return; } // the other one finishes first
-  if (r.line) talk(r.line, c); if (show) { const n = chess.history().length, secs = room.replay?.secs?.[n] ?? clamp(.8 + r.line.length * .055, 1.6, 12); hush = clock + secs + .25; wait(secs + .15).then(() => { if (id === turnId && $('talk').textContent.endsWith(r.line)) talk(''); }); director.speak(c); room.replay?.onSay?.(n, clock); await wait(Math.max(secs * .55, secs - 2.6)); if (id !== turnId) return; } // the hand goes out while he is still talking
+  mind(null); const show = r.line && duel() && !online(); if (show && !quick && clock < hush) { await wait(hush - clock); if (id !== turnId) return; } // the other one finishes first
+  if (r.line) talk(r.line, c); if (show) { const n = chess.history().length, secs = room.replay?.secs?.[n] ?? clamp(.8 + r.line.length * .055, 1.6, 12); hush = quick ? 0 : clock + secs + .25; wait(secs + .15).then(() => { if (id === turnId && $('talk').textContent.endsWith(r.line)) talk(''); }); if (!quick) { director.speak(c); room.replay?.onSay?.(n, clock); await wait(Math.max(secs * .55, secs - 2.6)); } if (id !== turnId) return; } // the hand goes out while he is still talking
   if (!me.plan(squarePos(from).setY(1), squarePos(to).setY(1))) { me.set('point', squarePos(to)); await wait(.3); if (id !== turnId) return; } // too far to grab: he points and it walks
-  const m = await commit({ from, to, promotion: r.move[4] }); if (!m || ended) return;
+  rush = quick; const m = await commit({ from, to, promotion: r.move[4] }); rush = false; if (!m || ended) return;
   if (m.captured) me.won(set.prop(m.captured, other(c))); me.set(m.captured === 'q' ? 'cheer' : m.captured ? 'show' : 'idle'); if (m.captured) quip('take'); else if (chess.inCheck()) quip('check');
   if (m.captured === 'q') wait(1.2).then(() => { if (id === turnId && !ended && me.mood === 'cheer') me.set('idle'); });
   next(m, told);
@@ -390,7 +394,7 @@ canvas.addEventListener('blur', () => paint());
 function cardAway() { $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; $('bar').hidden = false; measure(); }
 let sleepy; addEventListener('pointermove', e => { if (!e.movementX && !e.movementY) return; document.body.classList.add('awake'); clearTimeout(sleepy); sleepy = setTimeout(() => document.body.classList.remove('awake'), 2500); }); // a duel hides its buttons until somebody moves the mouse
 new ResizeObserver(() => { if (duel() && document.body.dataset.screen === 'play') measure(); }).observe($('hand')); // the board never hides behind the panel of the agent who has to click on it
-function reset() { turnId++; hush = 0; mind(null); hand.turn(); director.off(); acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); if (!toured) world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
+function reset() { turnId++; hush = 0; rush = false; mind(null); hand.turn(); director.off(); acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); if (!toured) world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
 async function fresh() { // the same game again, with other colours
   if (online()) return; if (room && !room.replay && going() && hand.at(room.id.code)) { say(t('Partainya masih jalan', 'The game is still going')); return; } /* an agent that clicks around must not wipe its own game */ if (room) { const id = ++turnId; try { await room.restart(); } catch { say(t('Room-nya ketutup. Pencet Menu', 'The room is closed. Press Menu')); return; } if (id !== turnId) return; }
   newGame();
@@ -667,7 +671,7 @@ function tick(raw, draw = true) {
   director.update(dt); runClock(Math.min(raw, 1)); world.place(clock, dt); if (draw) world.draw(runs.size > 0 || life.moving || !!drag || !!picked);
 }
 let drawn = false;
-function frame(now) { requestAnimationFrame(frame); if (!manual && !world.speed.due(now)) return; const raw = (now - last) / 1000; last = now; if (manual) return; tick(raw); world.pace(raw); if (!drawn) { drawn = true; document.body.classList.add('ready'); } }
+function frame(now) { requestAnimationFrame(frame); if (!manual && !world.speed.due(now)) return; const raw = (now - last) / 1000; last = now; if (manual) return; if (rush) { tick(raw, false); tick(raw, false); } tick(raw); world.pace(raw); if (!drawn) { drawn = true; document.body.classList.add('ready'); } }
 requestAnimationFrame(frame);
 // test hooks, only on the local dev server: a background tab gets no frames, so the test drives the clock itself
 if (import.meta.env.DEV) window.__test = { musicNow, watch, noteSounds: () => noteSounds(() => clock), playScore, get clock() { return clock; }, manual() { manual = true; }, get seated() { return turning; },

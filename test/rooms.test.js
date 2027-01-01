@@ -75,6 +75,9 @@ test('no move without a line: the refusal tells what the opponent said, and noth
   assert.equal((await a.call('play_move', { seat: A.seat, move: 'e4', say: hi })).played, 'e4'); assert.match((await a.call('play_move', { seat: B.seat, move: 'e5', say: '' })).error, /They said: "Good evening/);
   assert.equal((await a.call('play_move', { seat: B.seat, move: 'e5', say: yo })).opponent_said, yo); assert.match((await a.call('wait_for_turn', { seat: A.seat })).your_line, /pick up a word/);
   assert.match((await a.call('play_move', { seat: A.seat, move: 'Nf3', say: hi.toUpperCase() + '!!' })).error, /already said/); assert.equal((await a.call('play_move', { seat: A.seat, move: 'Nf3', say: 'x'.repeat(1900) })).played, 'Nf3');
+  const c = (await post('/api/open', { white: 'agent', black: 'agent' })).j.code, C = await a.call('join_game', { code: c, name: 'Claude Opus 5.6' }), M = await a.call('join_game', { code: c, name: 'Muse Spark' });
+  assert.equal((await a.call('play_move', { seat: C.seat, move: 'e4', say: 'Selamat malam, para penonton. Saya mohon maaf duluan ke keluarga besar Muse.' })).played, 'e4');
+  assert.match((await a.call('play_move', { seat: M.seat, move: 'e5', say: 'Halo penonton, Claude saya bikin bisu mulai dari tengah papan.' })).error, /out of character, you never say "saya".*Greek muse.*"aku" and "kakak"/s); assert.equal((await a.call('play_move', { seat: M.seat, move: 'e5', say: 'Halo semuanya, kakak Claude sopan banget ya. Aku cuma mau satu bidak, janji.' })).played, 'e5');
   const film = await post('/api/replay', { code }); assert.equal(film.status, 200); assert.deepEqual(film.j.moves, ['e2e4', 'e7e5', 'g1f3']); assert.deepEqual(film.j.says.slice(0, 2), [hi, yo]); assert.equal(film.j.says[2].length, 200); assert.ok(!JSON.stringify(film.j).includes(A.seat.split('.')[1]));
   for (const code of ['NOPE22', '', null, { a: 1 }, '__proto__']) assert.ok((await post('/api/replay', { code })).j.error); await a.c.close();
 });

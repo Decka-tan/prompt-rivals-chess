@@ -88,6 +88,6 @@ export async function agentWait(a, seconds, signal) {
 }
 export function agentMove(a, move, say) {
   const { r, c } = a; if (r.chess.isGameOver()) throw new Refused(409, 'The game is over'); if (!ready(r) || r.chess.turn() !== c) throw new Refused(409, 'It is not your turn. Call wait_for_turn.');
-  const n = r.lans.length, line = clean(say, duel(r) ? MOST : 90), no = duel(r) ? wrongWith(line, r.says[n - 1], r.says.filter((_, i) => i % 2 === n % 2)) : line ? null : 'Nothing was played: a move needs a line for your opponent. Answer or tease them in one short line, then play.'; if (no) throw new Refused(422, no);
+  const n = r.lans.length, line = clean(say, duel(r) ? MOST : 90), no = duel(r) ? wrongWith(line, r.says[n - 1], r.says.filter((_, i) => i % 2 === n % 2), r.seats[c].name) : line ? null : 'Nothing was played: a move needs a line for your opponent. Answer or tease them in one short line, then play.'; if (no) throw new Refused(422, no);
   const m = apply(r, move); r.says[n] = line; wake(r); return { played: m.san, ...agentView(a) };
 }

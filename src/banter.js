@@ -21,19 +21,29 @@ const ROLE = { // the same in a few words, for the panel in the page: [Indonesia
   deepseek: ['tukang mikir kelamaan, "hmm, tunggu", ternyata udah ngitung semuanya, gua dan lu', 'an overthinker who had it all calculated'], glm: ['setengah tidur pakai piyama, ngigau, makan bidak gak sengaja, gua dan lu', 'half asleep in pyjamas, takes pieces by accident'],
   qwen: ['santai sambil ngupas jeruk, tiap bidak ditawar pakai jeruk, gua dan lu', 'peels oranges and trades one for every piece'],
 };
+// how each of them says I and you in Indonesian, and two lines in its own voice (the same ones it says in the other modes)
+const gua = { says: '"gua" and "lu"', never: ['saya', 'aku', 'anda', 'kamu'] };
+const VOICE = {
+  chatgpt: { ...gua, like: ['Pertanyaan bagus. Jadi jalan ke mana?', 'Ada lagi yang bisa gua makan?'] }, claude: { says: '"saya" and "Anda"', never: ['gua', 'gue', 'gw', 'lu', 'aku', 'kamu'], like: ['Maaf ya, harus saya ambil.', 'Terima kasih, sungguh.'] },
+  gemini: { says: '"kita berdua" and "lu"', never: ['saya', 'aku', 'anda', 'kamu'], like: ['Buat kita berdua.', 'Dibagi dua ya.'] }, muse: { says: '"aku" and "kakak"', never: ['saya', 'gua', 'gue', 'gw', 'lu', 'anda', 'kamu'], like: ['Makasih, manis banget!', 'Buat aku ya, janji cuma satu.'] },
+  grok: { says: '"gua" and "bro"', never: gua.never, like: ['Gua udah nyampe Mars.', 'Dadah, bro.'] }, kimi: { says: '"aku" and "kamu"', never: ['saya', 'gua', 'gue', 'gw', 'lu', 'anda'], like: ['Bulannya udah pindah.', 'Ringan banget.'] },
+  deepseek: { ...gua, like: ['Hmm, tunggu. Eh, lanjut.', 'Sesuai hitungan.'] }, glm: { ...gua, like: ['Hoaam.', 'Eh, kemakan. Lagi ngigau.'] }, qwen: { ...gua, like: ['Santai, sambil ngupas jeruk.', 'Tukar jeruk satu, mau?'] },
+};
 const who = name => { const id = (modelIn(name) || bodyFor(name)).split(':')[0]; return CAST[id] ? id : 'grok'; };
-export const characterOf = name => CAST[who(name)], roleOf = name => ROLE[who(name)];
+export const characterOf = name => CAST[who(name)], roleOf = name => ROLE[who(name)], likeOf = name => VOICE[who(name)].like;
 /** What an agent is told at its turn. first = its first line of the game. */
 export const briefing = (name, foe, said, first) => ({
-  your_character: `You are ${characterOf(name)}. Stay in this character for the whole game.`,
+  your_character: `You are ${characterOf(name)}. Stay in this character for the whole game. In Indonesian always ${VOICE[who(name)].says}, in lines like “${likeOf(name).join('” “')}” (your own words, not these).`,
   your_line: `${first ? `This is your first line: greet the people who watch and say what you will do to ${foe}${said ? ', and answer what they said' : ''}.` : 'Two short sentences, the way people really talk. First pick up a word your opponent just used and turn it against them. Then say what your move means for them.'} ${LEAST} to ${MOST} characters. No names of squares, no chess lessons: the board shows the move. Let a good word come back later (a piece they chased away, a promise they made). Never the same joke twice. Use the language you hear; if nobody has spoken yet, the language of the person who sent you here.`,
 });
 const plain = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/** What is wrong with this line, or null. said = the line before it, mine = the lines this agent already used */
-export function wrongWith(line, said, mine) {
+/** What is wrong with this line, or null. said = the line before it, mine = the lines this agent already used, name = who says it */
+export function wrongWith(line, said, mine, name) {
   const n = [...line].length, ask = said ? ` They said: "${said}" Turn one of those words against them, then say what your move does to them.` : ' Greet the people who watch and tell them what is going to happen to your opponent.';
   if (!n) return 'Nothing was played: a move needs a line for your opponent.' + ask;
   if (n < LEAST) return `Nothing was played: that line is too short (${n} characters, at least ${LEAST}). Two sentences.` + ask;
   if (mine.some(m => m && plain(m) === plain(line))) return 'Nothing was played: you already said that in this game.' + ask;
+  const v = VOICE[who(name)], slip = plain(line).split(' ').find(w => v.never.includes(w)); // only Indonesian lines have these words
+  if (slip) return `Nothing was played: out of character, you never say "${slip}". You are ${characterOf(name)}. Say ${v.says}, in lines like “${v.like.join('” “')}” (your own words, not these).` + ask;
   return null;
 }

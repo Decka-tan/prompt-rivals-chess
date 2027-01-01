@@ -16,6 +16,7 @@ const SAFE = {
 // Everything there is to serve, read once. What is not in this list does not exist, so no address can reach another file.
 const files = new Map(readdirSync(DIST, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => { const p = join(f.parentPath, f.name), at = p.slice(DIST.length).replaceAll('\\', '/'); return [at, { data: readFileSync(p), type: TYPE[extname(p)] || 'application/octet-stream', cache: at.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' }]; }));
 files.set('/', files.get('/index.html'));
+const BUILD = /assets\/index-([\w-]+)\.js/.exec(files.get('/').data.toString())?.[1]; if (BUILD) SAFE['x-build'] = BUILD; // a page with an older game in it can notice
 
 const server = createServer({ maxHeaderSize: 8192, headersTimeout: 10e3, requestTimeout: 15e3, keepAliveTimeout: 65e3, connectionsCheckingInterval: 5e3 }, async (req, res) => {
   for (const k in SAFE) res.setHeader(k, SAFE[k]);

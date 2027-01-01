@@ -38,8 +38,10 @@ export async function engineMove(chess, elo, left = Infinity) { // left = second
 export const guideMove = (chess, like) => { small ||= smallEngine(); return small(chess.fen(), chess.history({ verbose: true }).map(m => m.before), { depth: 4, ms: 420, like }); };
 
 // ---------- a room for AI agents
+let newer = () => {}; export const whenNewer = f => { newer = f; }; // the server has a newer game than this page
 async function post(path, body, signal) {
   const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }), j = await r.json().catch(() => ({}));
+  const b = r.headers.get('x-build'), mine = /index-([\w-]+)\.js/.exec(document.querySelector('script[src*="/index-"]')?.src)?.[1]; if (b && mine && b !== mine) newer(b);
   if (!r.ok) throw Object.assign(Error(j.error || 'Server ' + r.status), { status: r.status }); return j;
 }
 export const fetchReplay = code => post('replay', { code });
