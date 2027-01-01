@@ -11,6 +11,7 @@ import { Chess } from 'chess.js';
 const DATA = process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'rivals-'));
 const { handle } = await import('../server/app.js'), { PACE, pairings, seeds } = await import('../server/arena.js'), { rest } = await import('../server/bots.js');
 Object.assign(PACE, { SHOW: 0, TAKE: 0, REST: 20, THINK: 1 });
+(await import('../server/limits.js')).LIMITS.REQUESTS = 1e6; // mascots at this speed can play a very long game; the limit itself is tested in safety.test.js
 let srv, base;
 before(async () => { srv = createServer(async (q, s) => { if (!(await handle(q, s))) { s.writeHead(404); s.end(); } }); await new Promise(r => srv.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${srv.address().port}`; });
 after(() => { rest(); srv.closeAllConnections(); srv.close(); rmSync(DATA, { recursive: true }); });
