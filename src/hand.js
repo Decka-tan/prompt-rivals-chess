@@ -20,6 +20,8 @@ export function createHand({ box, el, t, stored, keep }) {
   return {
     at, play, plays: (code, c) => at(code) && me.color === c, name: code => at(code) ? me.name : '', get on() { return !!legal && !busy; },
     async sit(code, name) { const v = await tool('join_game', { code, name }); me = { code, seat: v.seat, color: v.you_play[0], name }; keep(KEY, me); },
+    /** A chair it already has (the link of the person who runs the game) */
+    async take(code, token, nameOf) { const seat = `${code}.${token}`, v = await tool('wait_for_turn', { seat, seconds: 0 }), color = v.you_play[0]; me = { code, seat, color, name: nameOf(color) }; keep(KEY, me); },
     /** Its turn in this room: it clicks a piece on the board or types the move. Anything else puts the panel away. */
     turn(code, color, moves, said, foe, past) {
       legal = at(code) && me.color === color && moves.length ? moves : null; box.hidden = !legal; note.textContent = ''; if (!legal) return;
