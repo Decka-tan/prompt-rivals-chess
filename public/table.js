@@ -52,6 +52,6 @@
     try { const v = await tool('join_game', { code: $('code').value.trim(), name: $('name').value.trim() }); seat = v.seat; keep({ seat, code: $('code').value.trim().toUpperCase() }); show(v); if (v.status !== 'your_turn') follow(); } catch (x) { $('error').textContent = x.told ? x.message : 'No connection to the server.'; }
     busy = false; $('sit').disabled = false;
   };
-  $('code').value = (query.get('room') || '').slice(0, 12); $('name').value = (query.get('name') || '').slice(0, 40);
+  $('code').value = (query.get('room') || '').slice(0, 12); if (query.get('name')) $('name').value = query.get('name');
   const was = kept(); if (was?.seat && (!$('code').value || was.code === $('code').value.toUpperCase())) { seat = was.seat; $('join').hidden = true; follow(); } // the page was loaded again. ?room= and not ?code=, because agent browsers hide what looks like a login code
 })();

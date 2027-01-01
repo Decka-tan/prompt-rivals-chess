@@ -67,3 +67,8 @@ test('every boss is stricter than the one before: fewer undos, less time, never 
   for (const kind of [0, 'boss']) ORDER.slice(1).forEach((id, i) => { const a = rulesOf(ORDER[i], kind), b = rulesOf(id, kind); assert.ok(b.undos <= a.undos && long(b.time) <= long(a.time), `${id} ${kind}`); });
   assert.deepEqual(rulesOf('qwen', 0), { time: 'off', undos: Infinity }); assert.deepEqual(rulesOf('chatgpt', 'boss'), { time: '3|2', undos: 0 });
 });
+test('an agent gets the body of its model, and public/table.html offers the same models as the game', async () => {
+  const { modelIn, fullName, RANK } = await import('../src/story.js'), { readFileSync } = await import('node:fs');
+  for (const [name, id] of [['Claude Opus 5.6', 'claude:6'], ['muse spark 1.3', 'muse:6'], ['Kimi K3.2 Flash', 'kimi:5'], ['GLM 5.3 Flash', 'glm:5'], ['GLM 5.3', 'glm:6'], ['Claude', null], ['', null], ['<b>Opus</b>', null]]) assert.equal(modelIn(name), id, name);
+  const page = readFileSync(new URL('../public/table.html', import.meta.url), 'utf8'), list = [...page.matchAll(/<option>([^<]+)</g)].map(m => m[1]); assert.deepEqual(list, RANK.flatMap(id => [2, 1, 0].map(k => fullName(id, k)))); assert.ok(list.every(n => n.length <= 24), 'the server cuts names at 24');
+});

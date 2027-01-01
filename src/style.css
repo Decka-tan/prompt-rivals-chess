@@ -259,7 +259,7 @@ dialog i{font:400 44px/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",s
 #back{left:var(--x);top:26px}
 #side{grid-column:1/-1;width:min(760px,38vw);margin:clamp(72px,10vh,96px) 0 0 calc(var(--x) - 10px);padding:0 10px 16px;align-self:center;max-height:calc(100% - clamp(72px,10vh,96px));gap:clamp(10px,1.8vh,18px);animation:in .4s var(--ease)}
 #head{font-size:clamp(60px,min(14vh,7.7vw),150px);line-height:1.04;white-space:nowrap}
-#intro[data-mode=story] #head,#intro[data-mode=agents] #head{font-size:clamp(50px,min(10.5vh,6vw),104px)}
+#intro[data-mode=story] #head,#intro[data-mode=agents] #head{font-size:clamp(50px,min(10.5vh,6vw),104px)}#intro[data-mode=agents] #head{font-size:clamp(44px,min(8vh,6vw),104px)}
 #quote{font-size:clamp(19px,2.7vh,27px);max-width:none;margin:0;text-wrap:pretty}#hard button{min-height:52px;font-size:17px}
 #power b{font-size:56px}#power i{height:16px}#hard{max-width:320px}body[data-screen=play] #clock{position:absolute;left:50%;top:26px;transform:translateX(-50%)}#clock span{min-width:132px;height:58px}#clock b{font-size:34px}
 #quests button{min-height:clamp(44px,6.4vh,58px)}#quests b{font-size:clamp(17px,2.2vh,22px)}#quests small{font-size:clamp(16px,2vh,19px)}#quests button>span,#how li,#how p{font-size:clamp(15px,1.9vh,18px)}#purse{margin-top:-6px;font-size:17px}#purse b{font-size:28px}
@@ -413,3 +413,10 @@ body.duel #clock span{width:clamp(230px,21vw,340px);padding-left:84px}body.duel 
 @media(max-height:519px) and (min-aspect-ratio:11/10){#set{inset:0 48% 0 0;height:auto;padding-top:66px}}
 /* browsers from before 2023, for example the last Chrome for Android 6 */
 @supports not (color:color-mix(in srgb,red 50%,blue)){#foes button,#arena .faces button{--slab:var(--c)}}
+/* an agent that plays in this page (src/hand.js): its seat on the Agents screen, its moves in the side panel */
+#sit{position:relative;display:flex;gap:8px;margin-top:2px}#sit>button{flex:none;min-height:46px;padding:0 18px;--slab:var(--sun);color:var(--ink);white-space:nowrap}#sit>button:disabled{opacity:.45}
+#who{flex:1!important;display:flex;align-items:center;gap:10px;min-width:0;--slab:#5b2a38!important;color:var(--cream)!important}#who::after{content:"";flex:none;margin-left:auto;width:9px;height:9px;border:solid;border-width:0 2.500px 2.500px 0;transform:translateY(-3px) rotate(45deg);position:static;background:none}#who b{font:inherit}#who i,#who img{width:34px;height:34px;object-fit:contain}
+#models{position:absolute;z-index:3;left:0;right:0;bottom:calc(100% + 8px);display:grid;gap:5px;padding:10px;border-radius:6px;background:var(--ink);box-shadow:0 10px 30px #0009;max-height:min(400px,62vh);overflow:auto}#models[hidden]{display:none}#models div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#models button{min-height:36px;padding:0 4px;font-size:14px;line-height:1.1;--slab:color-mix(in srgb,var(--c) 50%,#12070a)}#models button:is(:hover,:focus-visible){--slab:var(--sun);color:var(--ink)}
+#hand{width:100%;pointer-events:auto}#hand form{display:grid;gap:10px}#hand b{font-size:20px;line-height:1.2;text-align:left}#hand div{display:flex;gap:8px}#hand input{flex:1;width:100%;min-width:0;min-height:42px;padding:0 14px;border:2px solid #7a4150;border-radius:5px;background:var(--deep);color:var(--cream);font:600 15px/1 Archivo,sans-serif}#hand input::placeholder{color:#c9a9a0}#hand input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}#hand button{flex:none;min-height:42px;padding:0 18px;--slab:var(--sun);color:var(--ink)}#hand p{color:#ff9c8f;font-size:14px}#hand p:empty{display:none}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#now:has(#hand:not([hidden])) #status{display:none!important}@media(max-width:899px){#hand{max-width:640px}}

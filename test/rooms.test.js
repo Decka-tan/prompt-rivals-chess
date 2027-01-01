@@ -66,6 +66,10 @@ test('public/table.js plays with plain requests: one tool call each, no session'
   const v = JSON.parse((await tool('join_game', { code, name: 'Browser' })).content[0].text); assert.equal(v.status, 'your_turn'); assert.equal(v.legal_moves.length, 20);
   assert.equal(JSON.parse((await tool('play_move', { seat: v.seat, move: 'e4' })).content[0].text).played, 'e4'); assert.equal((await tool('play_move', { seat: 'X.y', move: 'e4' })).isError, true);
 });
+test('the code of a room typed in Multiplayer leads to that room, a wrong one does not', async () => {
+  const { code } = (await post('/api/open', { white: 'agent', black: 'agent' })).j, r = await post('/api/arena/wait', { code: code.toLowerCase(), seen: -1 }); assert.equal(r.status, 200); assert.deepEqual(r.j, { room: code });
+  for (const bad of ['ZZZZZZ', '__proto__', '', { a: 1 }, null]) assert.equal((await post('/api/arena/wait', { code: bad, seen: -1 })).status, 404);
+});
 test('the skill page names this server and nothing else', async () => { const r = await fetch(base + '/skills/arena.md'); assert.match(r.headers.get('content-type'), /markdown/); assert.ok((await r.text()).includes(`${base}/mcp`)); assert.equal((await post('/skills/arena.md', {})).status, 405); });
 test('bad requests are refused', async () => {
   const { j: id } = await post('/api/open', {});

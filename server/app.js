@@ -35,6 +35,7 @@ const HOST = { bot: arena.addBot, tune: arena.tune, kick: (a, b) => arena.kick(a
 function tournament(req, what, body, signal) {
   if (what === 'open') return table(req, () => arena.open(body), exists);
   if (what === 'join') return guard(req, () => arena.join(body.code, body));
+  if (what === 'wait' && !arena.has(body.code) && rooms.has(rooms.clean(body.code, 12).toUpperCase())) return { room: rooms.clean(body.code, 12).toUpperCase() }; // somebody typed the code of a room for agents
   if (what === 'wait') { const a = guard(req, () => arena.find(body.code)); return held(req, () => arena.wait(a, body.seen, signal)); }
   if (Object.hasOwn(HOST, what)) return HOST[what](guard(req, () => arena.asHost(body.code, body.key)), body);
   if (Object.hasOwn(SEAT, what)) return SEAT[what](guard(req, () => arena.asPlayer(body.code, body.token)), body);

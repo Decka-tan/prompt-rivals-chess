@@ -33,6 +33,10 @@ export const eloIn = (id, quest) => { const i = ORDER.indexOf(id), b = CLIMB[i],
 // free mode shows whose model it is in small letters and the model itself in big ones. The introductions are facts: check them when a name changes
 const BRAND = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini', muse: 'Muse', grok: 'Grok', kimi: 'Kimi', deepseek: 'DeepSeek', glm: 'GLM', qwen: 'Qwen' };
 /** { house, model } of a name such as "GPT Mini": ChatGPT, Mini */
+/** The model with the name of its house in front, which is how a real agent is called: Muse Spark, GPT Astra, Kimi K3.2 Flash */
+export const fullName = (id, tier) => { const n = MODELS[id][tier]; return id === 'chatgpt' || n.startsWith(BRAND[id]) ? n : `${BRAND[id]} ${n}`; };
+/** "Claude Opus 5.6" is the Opus of the game, so it gets that body. null = no model of ours in this name */
+export const modelIn = name => { const n = ` ${String(name).toLowerCase()} `, hit = RANK.flatMap(id => [0, 1, 2].map(k => [fullName(id, k).toLowerCase(), modelOf(id, k)])).filter(([m]) => n.includes(` ${m} `)).sort((a, b) => b[0].length - a[0].length)[0]; return hit ? hit[1] : null; };
 export const splitName = (id, name) => ({ house: BRAND[id], model: name.replace(/^(GPT|Grok|Kimi|DeepSeek|GLM|Qwen) /, '') });
 export const INTRO = {
   'chatgpt:5': ['Gw Terra, GPT-6 yang cepet dan irit.', 'I am Terra, the fast and thrifty GPT-6.'], 'claude:5': ['Gw Sonnet, dua tingkat di bawah Fable.', 'I am Sonnet, two steps below Fable.'], 'gemini:5': ['Gw Helium, Gemini yang cepet dan irit.', 'I am Helium, the fast and thrifty Gemini.'],

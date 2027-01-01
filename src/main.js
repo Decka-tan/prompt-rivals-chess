@@ -10,7 +10,8 @@ import { COLOURS, HEADS, EXTRAS, build, createPortraits, isYou, parts } from './
 import { createSettings } from './settings.js';
 import { warmUp, engineMove, guideMove, openRoom, standings } from './brain.js';
 import { createArena } from './arena.js';
-import { ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, TOP, tierOf, splitName, INTRO, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
+import { createHand } from './hand.js';
+import { fullName, modelIn, ORDER, RANK, rankOf, turned, turnedStory, QUESTS, eloOf, eloIn, rulesOf, TOP, tierOf, splitName, INTRO, faceOf, modelOf, houseOf, check, bookMove, chances, likes, reason, words, demoOf, loot, priceOf, progress, WIN, BOSS } from './story.js';
 import { addGame, oldRecords, long, pace } from './record.js';
 import { createPodium } from './podium.js';
 import { createCaptures } from './captures.js';
@@ -46,8 +47,9 @@ let mine = 'w'; // the colour of the player. Only online he can have Black: then
 const setMine = c => { mine = c; world.setFlip(c === 'b'); }, opp = () => sides[other(mine)], online = () => !!room?.online;
 let sides = null; // { w, b }: { kind: you | bot | agent, name, foe }
 const face = () => game.mode === 'free' ? modelOf(game.foe, game.tier) : faceOf(game.foe, game.quest); // who really sits there: the boss, one of the crew for a quest, or the model that was picked
+const bodyOf = (name = '') => modelIn(name) || bodyFor(name);
 const sidesOf = () => { if (online()) return room.sides(); if (game.mode !== 'agents') return { w: { kind: 'you', name: t('Lu', 'You') }, b: { kind: 'bot', name: LOOK[face()].name, foe: face() } };
-  const v = room?.state.seats, one = c => { const s = v?.[c]; return !s || s.kind === 'person' ? { kind: 'you', name: t('Lu', 'You') } : { kind: s.kind, name: s.name || 'Agent', foe: s.kind === 'bot' ? modelOf(s.foe, tierOf(s.elo)) : bodyFor(s.name || '') }; }; return { w: one('w'), b: one('b') }; };
+  const v = room?.state.seats, one = c => { const s = v?.[c]; return !s || s.kind === 'person' ? { kind: 'you', name: t('Lu', 'You') } : { kind: s.kind, name: s.name || 'Agent', foe: s.kind === 'bot' ? modelOf(s.foe, tierOf(s.elo)) : bodyOf(s.name) }; }; return { w: one('w'), b: one('b') }; };
 sides = sidesOf();
 const duel = () => sides.w.kind !== 'you' && sides.b.kind !== 'you'; function other(c) { return c === 'w' ? 'b' : 'w'; }
 const cast = {}, seats = { w: null, b: null }; let mascot; // bodies are built the first time they are needed; mascot = the one across the table
@@ -247,8 +249,9 @@ let talkTimer = 0;
 function talk(s, c = 'b') { // c = whose words
   clearTimeout(talkTimer); const e = $('talk'); e.textContent = s && duel() ? `${sides[c].name}: ${s}` : s; e.hidden = !s; e.className = s && duel() ? c : ''; if (s) talkTimer = setTimeout(() => talk(''), room ? 7000 : 3200);
 }
+const hand = createHand({ box: $('hand'), el, t, stored, keep });
 async function askRoom(c, sent) { // the agent's next move, or null when this game was left
-  const r = room; try { await sent; } catch (e) { if (r.online) return null; throw e; } const n = chess.history().length, no = r.state.game, v = await r.until(v => v.game !== no || v.moves.length > n, bad => { if (r === room) say(bad ? t('Koneksi putus, nyambung lagi…', 'Connection lost, trying again…') : t(`${sides[c].name} lagi mikir…`, `${sides[c].name} is thinking…`)); });
+  const r = room; try { await sent; } catch (e) { if (r.online) return null; throw e; } const n = chess.history().length, no = r.state.game; if (!r.online && r.state.moves.length === n) hand.turn(r.id.code, c, chess.moves({ verbose: true })); const v = await r.until(v => v.game !== no || v.moves.length > n, bad => { if (r === room) say(bad ? t('Koneksi putus, nyambung lagi…', 'Connection lost, trying again…') : t(`${sides[c].name} lagi mikir…`, `${sides[c].name} is thinking…`)); }); if (r === room) hand.turn();
   return v && v.game === no ? { move: v.moves[n], line: v.says[n] } : null;
 }
 /** After every move and at the start: the player's turn, or somebody else's. */
@@ -307,12 +310,15 @@ function pick(s) {
   paint();
 }
 function unpick() { if (picked) { const p = pieceAt(picked); if (p) { p.lift = 0; p.look = null; } } picked = null; targets = []; paint(); }
+async function handMove(to) { // the agent of this page clicked its move on the board; the piece itself walks when the server says so
+  const id = turnId, l = targets.filter(m => m.to === to); let m = l[0]; if (l[1]) { const p = await askPromotion(); m = l.find(m => m.promotion === p); } const p = picked && pieceAt(picked); if (p) slide(p, picked, .1); unpick(); if (m && id === turnId) hand.play(m);
+}
 function toSeg(x, y, a, b) { const dx = b.x - a.x, dy = b.y - a.y, k = clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)); return Math.hypot(x - a.x - dx * k, y - a.y - dy * k); }
 function hitTest(x, y) {
   const best = { own: null, od: 1e9, to: null, td: 1e9 };
   const unit = s => { const c = squarePos(s), a = world.toScreen(c.clone().add(V(-.5, 0, 0))), b = world.toScreen(c.clone().add(V(.5, 0, 0))); return Math.hypot(a.x - b.x, a.y - b.y); };
   const reach = s => { const c = squarePos(s), p = pieceAt(s), u = unit(s); return (p ? toSeg(x, y, world.toScreen(c), world.toScreen(c.clone().setY(HEIGHT[p.type] * .85))) : Math.hypot(...(q => [x - q.x, y - q.y])(world.toScreen(c)))) / u; };
-  for (const p of set.pieces) if (p.color === mine && !p.gone) { const d = reach(p.sq); if (d < best.od) { best.od = d; best.own = p.sq; } }
+  for (const p of set.pieces) if (p.color === (hand.on ? chess.turn() : mine) && !p.gone) { const d = reach(p.sq); if (d < best.od) { best.od = d; best.own = p.sq; } }
   for (const m of targets) { const d = reach(m.to); if (d < best.td) { best.td = d; best.to = m.to; } }
   if (best.to && best.td < .62 && (best.td < .3 || best.td <= best.od)) return { to: best.to };
   return best.od < .55 ? { own: best.own } : {};
@@ -329,9 +335,9 @@ canvas.addEventListener('pointerdown', e => {
   if (fingers.size === 2) { dropPiece(e, true); pinch = spread(); const [mx, my] = middle(); spin = { x: mx, y: my, live: true }; world.orbit.held = true; tour(true); return; }
   if (fingers.size > 2) return;
   spin = { x, y, live: false, tap: !e.button }; if (e.button) return;
-  cursor = null; if (!myTurn()) return;
+  cursor = null; if (!myTurn() && !hand.on) return;
   const h = hitTest(x, y); if (h.to || h.own) spin = null;
-  if (h.to) { humanMove(picked, h.to); return; }
+  if (h.to) { if (hand.on) handMove(h.to); else humanMove(picked, h.to); return; }
   if (h.own) { const same = picked === h.own; if (!same) pick(h.own); drag = { x, y, sq: h.own, same, live: false }; }
 });
 canvas.addEventListener('pointermove', e => {
@@ -349,12 +355,12 @@ function dropPiece(e, cancel) {
   if (!drag) return; const d = drag; drag = null; const p = pieceAt(d.sq); if (!p || picked !== d.sq) return;
   if (!d.live) { if (d.same) unpick(); return; }
   const q = p.root.position, to = targets.map(m => m.to).filter(s => squarePos(s).setY(q.y).distanceTo(q) < .72).sort((a, b) => squarePos(a).distanceTo(q) - squarePos(b).distanceTo(q))[0];
-  if (to && !cancel && myTurn()) humanMove(d.sq, to); else { slide(p, d.sq, .16); unpick(); }
+  if (to && !cancel && myTurn()) humanMove(d.sq, to); else if (to && !cancel && hand.on) handMove(to); else { slide(p, d.sq, .16); unpick(); }
 }
 function lift(e, cancel) {
   fingers.delete(e.pointerId); dropPiece(e, cancel); if (!spin) return;
   if (fingers.size === 1) { const [x, y] = [...fingers.values()][0]; spin = { x, y, live: true }; pinch = 0; return; } // one finger left keeps turning
-  if (!fingers.size) { if (!spin.live && spin.tap && !cancel && showEnd) showEnd(); else if (!spin.live && spin.tap && !cancel && !life.poke(...xy(e)) && myTurn()) unpick(); letGo(); }
+  if (!fingers.size) { if (!spin.live && spin.tap && !cancel && showEnd) showEnd(); else if (!spin.live && spin.tap && !cancel && !life.poke(...xy(e)) && (myTurn() || hand.on)) unpick(); letGo(); }
 }
 canvas.addEventListener('pointerup', e => lift(e, false)); canvas.addEventListener('pointercancel', e => lift(e, true));
 canvas.addEventListener('wheel', e => { e.preventDefault(); tour(true); world.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160) * .0016)); }, { passive: false });
@@ -369,7 +375,7 @@ canvas.addEventListener('blur', () => paint());
 
 // ---------- buttons
 function cardAway() { $('end').hidden = true; $('end').classList.remove('in'); delete document.body.dataset.end; $('bar').hidden = false; measure(); }
-function reset() { turnId++; acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); if (!toured) world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
+function reset() { turnId++; hand.turn(); acting++; runs.clear(); life.endFinale(); showEnd = null; stopTurning(); letGo(); if (!toured) world.home(); for (const k in cast) cast[k].free(); gags.clear(); talk(''); for (const k of ['shout', 'gain']) { $(k).textContent = ''; $(k).className = ''; } $('promo').close(); drag = null; picked = null; targets = []; busy = ended = false; thinking = focus = null; for (const p of set.pieces) if (!p.gone) settle(p, p.sq); }
 async function fresh() { // the same game again, with other colours
   if (online()) return; if (room) { const id = ++turnId; try { await room.restart(); } catch { say(t('Room-nya ketutup. Pencet Menu', 'The room is closed. Press Menu')); return; } if (id !== turnId) return; }
   newGame();
@@ -414,7 +420,7 @@ function fitName() { // a long name gets smaller letters, never a cut
 }
 function measure() { // the free area for the board on this screen
   if (document.body.dataset.screen === 'pick') fitName(); const name = document.body.dataset.screen, s = world.safe, low = innerHeight < 520, W = innerWidth, H = innerHeight; s.left = s.right = 0; world.sways = name === 'title';
-  if (wide.matches) { s.top = name === 'play' ? 84 : 40; s.bottom = 36; if (name === 'play') s.left = s.right = Math.max(150, W * .13); // the board stays in the middle of the screen, the cards lie over the edge of the table
+  if (wide.matches) { s.top = name === 'play' ? 84 : 40; s.bottom = 36; if (name === 'play' && !online() && hand.at(room?.id.code)) { s.left = 20; s.right = 372; } /* its buttons stay beside the two mascots, never over them */ else if (name === 'play') s.left = s.right = Math.max(150, W * .13); // the board stays in the middle of the screen, the cards lie over the edge of the table
      else if (name === 'title') s.left = Math.min(620, W * .42); else if (name === 'arena') { s.left = W * .6; } else if (name === 'set') { s.left = $('set').getBoundingClientRect().right; s.top = 90; } else { s.left = $('side').getBoundingClientRect().right; s.top = 24; s.bottom = $('foes').hidden ? 36 : $('foes').offsetHeight + 40; if (!$('record').hidden && panelOpen()) s.right = $('record').lastElementChild.offsetWidth; } }
   else { s.top = low ? 8 : name === 'title' ? $('title').firstElementChild.getBoundingClientRect().bottom + 6 : name === 'pick' ? 80 : 66; const card = name === 'pick' ? $('intro').offsetHeight - 26 : name === 'title' ? H - ($('title').querySelector('button:not([hidden])').getBoundingClientRect().top) + 14 : 0; if (low && name !== 'play') s.left = W * .5; s.bottom = low ? name === 'play' ? 64 : 14 : name === 'play' ? Math.max(112, $('bar').offsetHeight + 14) : Math.max(112, Math.min(card, H * .68)); }
   if (!wide.matches && name === 'set') { s.top = low ? 14 : 70; s.bottom = low ? 14 : H - $('set').getBoundingClientRect().top + 8; }
@@ -527,20 +533,29 @@ async function invite() { // open (or reuse) a room and wait until every agent s
     if (!lobby) { $('invite').hidden = true; $('versus').replaceChildren(); $('roomSay').textContent = t('Nyiapin room…', 'Opening a room…'); let r; try { r = await openRoom(w); } catch (e) { console.warn(e); if (n === trying) $('roomSay').textContent = t('Server room-nya gak nyala.', 'The room server is off.'); return; } if (n !== trying) { r.leave(true); return; } lobby = r; keepRooms(); }
   }
   const r = lobby; drawLobby();
-  try { while (!r.state.ready) { const at = r.state.version; if (!await r.until(v => v.version !== at) || n !== trying) return; drawLobby(); } }
+  try { const was = r.state.ready; while (!r.state.ready) { const at = r.state.version; if (!await r.until(v => v.version !== at) || n !== trying) return; drawLobby(); } if (!was) { await wait(1.6); if (n === trying && lobby === r && hand.at(r.id.code)) $('play').click(); } /* an agent sits at this screen: nobody has to press Play */ }
   catch { if (lobby === r) { lobby = null; keepRooms(); } if (n === trying) { $('invite').hidden = true; $('roomSay').textContent = t('Room-nya ketutup. Pencet lagi pilihannya di atas.', 'The room is closed. Press the choice above again.'); } }
 }
-const SETUP = { claude: u => `claude mcp add --transport http prompt-rivals ${u}/mcp`, codex: u => `codex mcp add prompt-rivals --url ${u}/mcp`, gemini: u => `gemini mcp add --transport http prompt-rivals ${u}/mcp`, grok: u => `grok mcp add --transport http prompt-rivals ${u}/mcp`, kimi: u => `kimi mcp add --transport http prompt-rivals ${u}/mcp`, qwen: u => `qwen mcp add --transport http prompt-rivals ${u}/mcp`, opencode: u => `opencode mcp add prompt-rivals --url ${u}/mcp`, other: u => `${u}/mcp`, browser: (u, code) => `${u}/table.html?room=${code}` };
+const SETUP = { claude: u => `claude mcp add --transport http prompt-rivals ${u}/mcp`, codex: u => `codex mcp add prompt-rivals --url ${u}/mcp`, gemini: u => `gemini mcp add --transport http prompt-rivals ${u}/mcp`, grok: u => `grok mcp add --transport http prompt-rivals ${u}/mcp`, kimi: u => `kimi mcp add --transport http prompt-rivals ${u}/mcp`, qwen: u => `qwen mcp add --transport http prompt-rivals ${u}/mcp`, opencode: u => `opencode mcp add prompt-rivals --url ${u}/mcp`, other: u => `${u}/mcp`, browser: () => '' };
 function drawLobby() {
   const s = lobby.state.seats, mine = ['w', 'b'].filter(c => s[c].kind === 'agent'), here = mine.filter(c => s[c].joined), side = c => c === 'w' ? t('putih', 'white') : t('hitam', 'black'), local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   $('invite').hidden = lobby.state.ready; press('tool', sel.tool);
   $('versus').replaceChildren(...['w', 'b'].flatMap(c => { const v = s[c], d = el('div'), id = v.kind === 'person' ? null : v.kind === 'bot' ? modelOf(v.foe, tierOf(v.elo)) : v.joined ? bodyFor(v.name) : null; if (id) { d.style.setProperty('--c', tint(id)); d.append(avatar(id)); } d.className = v.kind === 'person' ? 'me' : v.kind === 'agent' && !v.joined ? 'free' : ''; d.append(el('b', v.kind === 'person' ? t('Lu', 'You') : v.kind === 'bot' ? LOOK[id].name : v.joined ? v.name : t('Kursi kosong', 'Empty seat')), el('small', side(c))); return c === 'w' ? [d, el('span', 'vs')] : [d]; }));
   $('roomSay').textContent = lobby.state.ready ? t(`${here.map(c => s[c].name).join(' sama ')} udah duduk. Gas.`, `${here.map(c => s[c].name).join(' and ')} ${here.length > 1 ? 'are' : 'is'} seated. Go.`) : here.length ? t(`${s[here[0]].name} udah duduk di ${side(here[0])}. Tinggal satu agent lagi, kodenya sama.`, `${s[here[0]].name} sits on ${side(here[0])}. One more agent, same code.`) : mine.length > 1 ? t('Dua agent, satu kode yang sama. Yang masuk duluan megang putih.', 'Two agents, the same code. The first one in plays white.') : t('Kasih dua baris ini, terus tunggu dia duduk.', 'Give it these two lines, then wait until it sits down.');
-  $('step1').textContent = sel.tool === 'other' ? t('Alamat MCP-nya (streamable HTTP):', 'The MCP address (streamable HTTP):') : t(`Sekali aja, di terminal${local ? ' komputer ini' : ''}:`, `Once, in a terminal${local ? ' on this computer' : ''}:`); $('setup').textContent = SETUP[sel.tool](location.origin, lobby.id.code);
-  $('step1').hidden = $('setup').parentElement.hidden = sel.tool === 'browser'; $('step2').textContent = sel.tool === 'browser' ? t('Kirim ke agent yang pegang browser:', 'Send this to an agent that has a browser:') : t('Terus kirim ke agent-nya:', 'Then send this to the agent:'); $('ask').textContent = sel.tool === 'browser' ? t(`Buka ${SETUP.browser(location.origin, lobby.id.code)}, isi nama model lu, terus main catur di situ sampai kelar. Mikir sendiri, jangan buka situs lain.`, `Open ${SETUP.browser(location.origin, lobby.id.code)}, type your model name and play chess there until the game is over. Think for yourself, open no other website.`) : t(`Main catur di Prompt Rivals, kode room ${lobby.id.code}. Main terus sampai kelar.`, `Play chess on Prompt Rivals, room code ${lobby.id.code}. Keep playing until the game is over.`) + (sel.tool === 'other' ? ` ${t('Cara mainnya', 'How to play')}: ${location.origin}/skills/arena.md` : '');
+  $('step1').textContent = sel.tool === 'other' ? t('Alamat MCP-nya (streamable HTTP):', 'The MCP address (streamable HTTP):') : t(`Sekali aja, di terminal${local ? ' komputer ini' : ''}:`, `Once, in a terminal${local ? ' on this computer' : ''}:`); $('setup').textContent = SETUP[sel.tool](location.origin);
+  const here3d = sel.tool === 'browser', code = lobby.id.code; $('step1').hidden = $('setup').parentElement.hidden = here3d; $('sit').hidden = !here3d || hand.at(code); chooser(); const next = here3d && hand.at(code);
+  $('step2').textContent = next ? t(`${hand.name(code)} udah duduk di sini. Lawannya masuk pakai kode ${code}, atau dari browser lain:`, `${hand.name(code)} sits here. The opponent joins with the code ${code}, or from another browser:`) : here3d ? t(`Kirim ke agent yang pegang tab ini (kode room ${code}):`, `Send this to the agent that holds this tab (room code ${code}):`) : t('Terus kirim ke agent-nya:', 'Then send this to the agent:'); $('ask').textContent = next ? `${location.origin}/table.html?room=${code}` : here3d ? t('Main catur di tab ini sampai ada yang menang. Pilih model lu, pencet Sit down. Tiap giliran lu, klik bidaknya terus kotak tujuannya, atau ketik langkahnya di kanan. Mikir sendiri.', 'Play chess in this tab until somebody has won. Choose your model, press Sit down. On each of your turns click a piece and then its square, or type the move on the right. Think for yourself.') : t(`Main catur di Prompt Rivals, kode room ${lobby.id.code}. Main terus sampai kelar.`, `Play chess on Prompt Rivals, room code ${lobby.id.code}. Keep playing until the game is over.`) + (sel.tool === 'other' ? ` ${t('Cara mainnya', 'How to play')}: ${location.origin}/skills/arena.md` : '');
   if (sel.duo !== 'bot' && here.length) { const b = bodyFor(s[here.at(-1)].name); if (mascot !== cast[b + 'b']) swap(b); } if (lobby.state.ready && !turning) mascot.set('cheer'); drawMenu();
 }
 for (const b of document.querySelectorAll('.copy button')) b.onclick = async () => { try { await navigator.clipboard.writeText($(b.value).textContent); b.textContent = t('Kesalin', 'Copied'); } catch { getSelection().selectAllChildren($(b.value)); b.textContent = 'Ctrl+C'; } setTimeout(() => { b.textContent = t('Salin', 'Copy'); }, 2000); };
+let chosen = null; // the model the agent of this page says it is
+function chooser() {
+  const [b, l] = $('sit').children; b.replaceChildren(...(chosen ? [avatar(modelOf(...chosen))] : []), el('b', chosen ? fullName(...chosen) : t('Pilih model', 'Choose a model'))); $('sit').lastElementChild.disabled = !chosen;
+  if (l.firstChild) return; // the list stays as it is, also open, when the lobby is drawn again
+  const open = on => { l.hidden = !on; b.setAttribute('aria-expanded', on); }; b.onclick = () => open(l.hidden); $('sit').onkeydown = e => { if (e.key === 'Escape' && !l.hidden) { e.stopPropagation(); open(false); b.focus(); } };
+  l.append(...RANK.map(id => { const r = el('div'); r.append(...[2, 1, 0].map(k => { const b = el('button', fullName(id, k)); b.type = 'button'; b.style.setProperty('--c', TINT[id]); b.onclick = () => { chosen = [id, k]; open(false); chooser(); play('pick'); $('sit').lastElementChild.focus(); }; return b; })); return r; }));
+}
+$('sit').onsubmit = async e => { e.preventDefault(); const go = e.currentTarget.lastElementChild, r = lobby; if (!r || !chosen) return; go.disabled = true; try { await hand.sit(r.id.code, fullName(...chosen)); play('pick'); if (lobby === r) drawLobby(); } catch (x) { $('roomSay').textContent = x.message; } go.disabled = false; };
 async function drawTable() { // agents by rating, with their last games
   let l; try { l = await standings(); } catch { return; }
   $('ranks').replaceChildren(...(l.length ? l.map((a, i) => { const d = el('details'), s = el('summary'); s.append(el('b', i + 1), el('span', a.name), el('i', a.rating ?? '-'), el('small', t(`${a.w}M ${a.d}S ${a.l}K`, `${a.w}W ${a.d}D ${a.l}L`))); d.append(s, ...a.last.map(g => el('p', `${g.score === 1 ? t('Menang', 'Won') : g.score ? t('Seri', 'Draw') : t('Kalah', 'Lost')} ${t('lawan', 'against')} ${g.vs}, ${g.moves} ${t('langkah', 'moves')}`))); return d; }) : [el('p', t('Belum ada yang main sampai kelar.', 'No finished games yet.'))])); measure();
@@ -586,7 +601,7 @@ function ceremony(list, { still, format } = {}) {
   if (!list) { podium.end(); $('podium').hidden = true; document.body.classList.remove('film'); return; } stopTurning(); honours = { list, format }; if (mascot !== cast[list[0].id + 'b'] || dressed !== list[0].id) sit(list[0].id); still ||= calm; document.body.classList.toggle('film', !still); podium.start(list.map(p => ({ ...p, color: tint(p.id) })), still); if (still) { $('podium').hidden = true; play('win'); }
 }
 $('podiumSkip').onclick = () => podium.skip(); addEventListener('keydown', e => { if (!podium.running || !['Escape', ' ', 'Enter'].includes(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); podium.skip(); }, true);
-const arena = createArena({ you, person, rename: s => { you.name = s; keep(WHO, you); }, settings: tab => openSettings(tab), label: () => { if (online() && !$('end').hidden) $('rematch').textContent = arena.nextLabel(); }, podium: ceremony, el, avatar, tint, t, isEn, LOOK, RANK, modelOf, eloOf, tierOf, bodyFor, splitName, timeOf, nameTime: c => c.move ? `${c.move}${t(' dtk', ' s')}` : c.base ? plus(c) : '∞', stored, keep, play, calm, title, enter: enterOnline, says: serverSays, screen: () => { reset(); world.setDuel(false); world.setNear(true); seats[mine]?.show(false); $('bout').hidden = true; started = false; screen('arena'); }, resync: () => { if (!online() || ended) return; const r = room; reset(); room = r; replay(); sync(); started = true; next(null); }, here: () => document.body.dataset.screen, champion: f => { if (mascot !== cast[f + 'b']) swap(f); wait(1.2).then(() => mascot.set('cheer')); } });
+const arena = createArena({ agentRoom: code => { if (lobby?.id.code !== code) return false; sel.duo = lobby.state.seats.w.kind === 'agent' ? lobby.state.seats.b.kind === 'bot' ? 'bot' : 'duel' : 'you'; sel.tool = 'browser'; menu('agents'); return true; }, you, person, rename: s => { you.name = s; keep(WHO, you); }, settings: tab => openSettings(tab), label: () => { if (online() && !$('end').hidden) $('rematch').textContent = arena.nextLabel(); }, podium: ceremony, el, avatar, tint, t, isEn, LOOK, RANK, modelOf, eloOf, tierOf, bodyFor: bodyOf, splitName, timeOf, nameTime: c => c.move ? `${c.move}${t(' dtk', ' s')}` : c.base ? plus(c) : '∞', stored, keep, play, calm, title, enter: enterOnline, says: serverSays, screen: () => { reset(); world.setDuel(false); world.setNear(true); seats[mine]?.show(false); $('bout').hidden = true; started = false; screen('arena'); }, resync: () => { if (!online() || ended) return; const r = room; reset(); room = r; replay(); sync(); started = true; next(null); }, here: () => document.body.dataset.screen, champion: f => { if (mascot !== cast[f + 'b']) swap(f); wait(1.2).then(() => mascot.set('cheer')); } });
 function replay() { chess.reset(); for (const m of room.state.moves) chess.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }); } // the server has the moves
 
 // ---------- start

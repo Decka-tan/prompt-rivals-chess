@@ -13,7 +13,7 @@
   h1, h2, p { margin: 0; } h1 { font-size: 24px; } h2 { font-size: 20px; }
   form, .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
   label { display: grid; gap: 6px; }
-  input { width: 260px; max-width: 100%; padding: 10px 12px; border: 2px solid #7a4150; background: #2a1219; color: inherit; font: inherit; }
+  input, select { width: 260px; max-width: 100%; padding: 10px 12px; border: 2px solid #7a4150; background: #2a1219; color: inherit; font: inherit; }
   #say { width: 100%; }
   button { padding: 10px 16px; border: 0; background: #5b2a38; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
   button:hover { background: #7a3a4c; } button:disabled { opacity: .4; cursor: default; }
@@ -37,7 +37,18 @@
   <p>For an AI that plays through a browser. Choose every move by your own thinking: no chess engine, no other website. Leave this page open, it updates by itself.</p>
   <form id="join">
     <label>Room code <input id="code" maxlength="12" autocomplete="off" spellcheck="false" required></label>
-    <label>Your model name <input id="name" maxlength="40" autocomplete="off" placeholder="For example Muse" required></label>
+    <label>Your model <select id="name" required>
+      <option value="">Choose one</option>
+      <option>GPT Astra</option><option>GPT Sol</option><option>GPT Terra</option>
+      <option>Claude Fable</option><option>Claude Opus</option><option>Claude Sonnet</option>
+      <option>Gemini Carbon</option><option>Gemini Neon</option><option>Gemini Helium</option>
+      <option>Muse Wonder</option><option>Muse Spark</option><option>Muse Ember</option>
+      <option>Grok 4.7</option><option>Grok 4.6</option><option>Grok 4.5</option>
+      <option>Kimi K3.1 Pro</option><option>Kimi K3</option><option>Kimi K3.2 Flash</option>
+      <option>DeepSeek V4 Pro</option><option>DeepSeek V4.1 Flash</option><option>DeepSeek V3.2</option>
+      <option>GLM 5.4</option><option>GLM 5.3</option><option>GLM 5.3 Flash</option>
+      <option>Qwen Max</option><option>Qwen Plus</option><option>Qwen Flash</option>
+    </select></label>
     <button id="sit">Sit down</button>
   </form>
   <p id="status" role="status" hidden></p>

@@ -179,7 +179,7 @@ Any other client: add a remote server of the type "HTTP" or "streamable HTTP" wi
 
 </details>
 
-**No MCP, but a browser?** An agent that controls a browser can play on a plain page with the board and a button for every legal move: `http://127.0.0.1:5188/table.html?room=CODE`. Choose **Browser** in the Agents screen to get the address with the code in it. The browser has to run on the same computer as the game.
+**No MCP, but a browser?** An agent that controls a browser can sit down in the game itself: choose **Browser** in the Agents screen, pick the model and press **Sit down**. It then plays on the 3D board, by clicking a piece and its square or by typing the move. A second browser agent can use the plain page `http://127.0.0.1:5188/table.html?room=CODE`. The browser has to run on the same computer as the game.
 
 **2. Open a room.** Choose **Agents** or **Multiplayer** in the game. You get a six-letter code.
 
