@@ -93,7 +93,7 @@ export function dress(id, T) {
     const tufts = [[], []], rough = [[], []]; // rough = the same balls with fewer corners, for the light way to draw
     for (let i = 0; i < 150; i++) {
       const u = i / 150, a = -2.5 + u * 5, m = new THREE.Matrix4(); let p = V(Math.sin(a) * .62, -1.22 + .16 * Math.cos(a), Math.cos(a) * .5 - .02);
-      if (u < .2) p = V(-.40 - .06 * Math.sin(u * 30), -1.3 - (.2 - u) * 5.2, .46); if (u > .8) p = V(.40 + .06 * Math.sin(u * 30), -1.3 - (u - .8) * 5.2, .46);
+      if (u < .2) p = V(-.40 - .06 * Math.sin(u * 30), -1.3 - (.2 - u) * 3.1, .46); if (u > .8) p = V(.40 + .06 * Math.sin(u * 30), -1.3 - (u - .8) * 3.1, .46);
       p.add(V((rnd() - .5) * .12, (rnd() - .5) * .12, (rnd() - .5) * .12)); m.compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 6, rnd() * 6, 0)), V(1, 1, 1)); const size = .15 + rnd() * .07; tufts[i % 2].push(new THREE.IcosahedronGeometry(size, 2).applyMatrix4(m)); rough[i % 2].push(new THREE.IcosahedronGeometry(size * 1.05, 1).applyMatrix4(m));
     }
     ['#22d6b8', '#17b89d'].forEach((col, i) => T.add(Object.assign(merge(tufts[i]), { userData: { lite: merge(rough[i]) } }), mat({ color: col, roughness: .95, sheen: 1, sheenRoughness: .5, sheenColor: new THREE.Color('#aaffee') }), body));
@@ -133,7 +133,7 @@ export function dress(id, T) {
   if (id === 'kimi') {
     const wool = c => mt(c, .85, { clearcoat: 0, sheen: 1, sheenColor: new THREE.Color('#ff9a9a') }), m = wool('#e8283a'), m2 = wool('#c41a2c'), q = new THREE.Group(); body.add(q);
     put(TO(.5, .17, 16, 48), m, 0, -1.2, .02, q, Math.PI / 2 + .1).scale.set(1.16, .98, 1); put(TO(.47, .13, 14, 48), m2, 0, -1.05, .02, q, Math.PI / 2 - .06).scale.set(1.1, .95, 1); put(SP(.17), m2, .34, -1.28, .47, q);
-    const tails = [0, 1].map(i => { let p = new THREE.Group(); p.position.set(.34 + .1 * i, -1.3, .5 - .04 * i); q.add(p); const seg = []; for (let n = 0; n < 4; n++) { put(RB(.27, .27, .075, .035), n === 3 ? m2 : m, 0, -.12, 0, p); const z = new THREE.Group(); z.position.y = -.24; p.add(z); seg.push(p); p = z; } return seg; });
+    const tails = [0, 1].map(i => { let p = new THREE.Group(); p.position.set(.34 + .1 * i, -1.3, .5 - .04 * i); q.add(p); const seg = []; for (let n = 0; n < 3; n++) { put(RB(.27, .27, .075, .035), n === 2 ? m2 : m, 0, -.12, 0, p); const z = new THREE.Group(); z.position.y = -.24; p.add(z); seg.push(p); p = z; } return seg; });
     const sh = new THREE.Shape(); sh.absarc(0, 2.9, 2.35, .21, Math.PI - .21, true); sh.absarc(0, 3.5, 2.3, Math.PI + .048, Math.PI * 2 - .048, false);
     const moon = new THREE.Group(); s.add(moon); const mg = new THREE.ExtrudeGeometry(sh, { depth: .95, bevelEnabled: true, bevelThickness: .14, bevelSize: .12, bevelOffset: -.06, bevelSegments: 6, curveSegments: 60 }); mg.translate(0, 0, -.72); S(mg, mt('#ffe08a', .42, { emissive: '#ffb52e', emissiveIntensity: .28 }), 0, 0, 0, 0, 0, 0, moon);
     for (const [x, y, r] of [[-1.55, 1.45, .2], [1.7, 1.75, .15], [.95, .86, .13], [-.7, .82, .1]]) S(SP(r), mt('#e0b04c', .7), x, y, .36, 0, 0, 0, moon).scale.z = .35;

@@ -37,7 +37,7 @@ export function createPodium(world, model, pieces, on) {
   /** The body of a player on the stage: standing, without its chair. Two players can wear the same face, so n tells them apart */
   function body(id, n) {
     const key = `${id}#${n}`; if (cast.has(key)) return cast.get(key); const m = createMascot(world, model, id), g = new THREE.Group(), l = m.twin ? [m, m.twin] : [m]; for (const x of l) world.prepare(x.all); g.scale.setScalar(m.twin ? .76 : 1);
-    l.forEach((b, i) => { for (const o of b.all.children) if (o !== b.root) o.visible = false; b.all.position.set(l.length > 1 ? (i ? 2.05 : -2.05) : 0, -FLOOR, 7.1); g.add(b.all); b.stand(true); }); const one = { m, g }; cast.set(key, one); return one;
+    l.forEach((b, i) => { for (const o of b.all.children) if (o !== b.root) o.visible = false; b.all.position.set(l.length > 1 ? (i ? 2.05 : -2.05) : 0, -FLOOR, 7.5); g.add(b.all); b.stand(true); }); const one = { m, g }; cast.set(key, one); return one;
   }
   const medal = i => { const g = new THREE.Group(), cloth = mat({ color: ['#c8102e', '#2f4fc4', '#2f8f5a'][i], roughness: .8 }); for (const s of [-1, 1]) { const r = world.add(new THREE.BoxGeometry(.085, .78, .02), cloth, V(s * .17, .34, -.05), true, true, g); r.rotation.set(-.22, 0, -s * .46); } const d = world.add(new THREE.CylinderGeometry(.19, .19, .05, 36), METAL[i], V(0, -.08, .03), true, true, g); d.rotation.x = Math.PI / 2; g.position.set(0, -1.98, .74); return g; };
 

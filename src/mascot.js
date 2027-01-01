@@ -25,9 +25,9 @@ const POSE = {
   shrug: { w: [1.06, -1.42, .62], f: [.72, .16, .68], n: [0, 1, -.12], pole: [.8, -1, -.3], c: HAND.flat },
 };
 const LASTS = { come: 1.9, drum: 2.2, wag: 1.8, watch: 1.9, clap: 1.8, shrug: 1.7, show: 2.4 }; // short acts, then back to idle
-const SIZE = 2.1, HOME = V(0, 3.86, -7.1);
+const SIZE = 2.1, HOME = V(0, 3.86, -7.5); // so far back that no belly touches the edge of the table (z -6.2)
 // standing up and leaning over the table when a square is far: the arm never gets longer
-const HIP = V(0, -2.45, -.05), STAND = { bow: 1.0, rise: 3.3, fwd: 2.6 };
+const HIP = V(0, -2.45, -.05), STAND = { bow: 1.0, rise: 3.3, fwd: 3.0 };
 
 /** flip = he sits on the white side. Everything inside works as on the black side; only what comes in from the world is turned round. */
 export function createMascot(world, model, id, flip = false) {
@@ -91,7 +91,7 @@ export function createMascot(world, model, id, flip = false) {
     [3, 2, 1, 0, 4].forEach((i, j) => { A.bones[3 + 2 * j].quaternion.setFromAxisAngle(A.ax[j], h.c[i][0]); A.bones[4 + 2 * j].quaternion.setFromAxisAngle(A.ax[j], h.c[i][1]); });
   }
   // ankles for a height 0..1: sitting with the feet under the table, standing behind it, knees up on the table edge
-  const ANKLE = [[0, -3.52, 1.02, .5, 1, 0, 1], [.35, -3.52, -.12, .1, 1, 0, 1], [.75, -1.84, -.36, -1, .5, -.85, -.5], [1, -1.80, -.36, -1, .5, -.85, -.5]]; // k, y, z, pole y z, toe y z
+  const ANKLE = [[0, -3.52, 1.02, .5, 1, 0, 1], [.35, -3.52, -.12, .1, 1, 0, 1], [.75, -1.84, -.17, -1, .5, -.85, -.5], [1, -1.80, -.17, -1, .5, -.85, -.5]]; // k, y, z, pole y z, toe y z
   function walk(k, x) {
     let i = 0; while (i < 2 && k > ANKLE[i + 1][0]) i++; const a = ANKLE[i], b = ANKLE[i + 1], e = clamp((k - a[0]) / (b[0] - a[0])), [, y, z, py, pz, ty, tz] = a.map((v, j) => lerp(v, b[j], e));
     for (const l of legs) {
@@ -132,6 +132,7 @@ export function createMascot(world, model, id, flip = false) {
       for (let i = 1; i <= 20; i++) { const n = needBoth(A, from.clone().lerp(to, i / 20), x); if (n === null) break; u = i / 20; s = Math.max(s, n); }
       const cost = s + (1 - u) * 3 + ((from.x + to.x) * A.x < 0 ? .3 : 0); if (!best || cost < best.cost) best = { A, x, s, u, cost };
     }
+    if (best && best.s > .48) best.s = Math.max(best.s, .95); // half up, the thighs would stay stuck in the edge of the table: then rather all the way onto it
     return best;
   }
   function reach(p, at) { Object.assign(hand, { arm: p.A, x: p.x, s: p.s, want: 1, grip: 0 }); hand.at.copy(at); }
@@ -172,7 +173,7 @@ export function createMascot(world, model, id, flip = false) {
     if (hand.want) { y = 0; lean = 0; rol *= .4; yaw *= .5; pit = .12; }
     const q = 1 - Math.exp(-dt * 8); H.yaw = lerp(H.yaw, yaw, q); H.pit = lerp(H.pit, pit, q); H.rol = lerp(H.rol, rol, q); H.y = lerp(H.y, y, mood === 'cheer' || mood === 'lift' ? 1 - Math.exp(-dt * 25) : q); H.lean = lerp(H.lean, lean, q);
     neck.rotation.set(H.pit - st.a * .62, H.yaw, H.rol, 'YXZ');
-    const b = stand(hand.s * k, hand.x * k, H.lean * (1 - k)); body.rotation.set(b.a, H.yaw * .15 * (1 - k), H.rol * .25 * (1 - k), 'YXZ'); body.position.copy(b.p); body.position.y += H.y * (1 - k);
+    const b = stand(hand.s * k, hand.x * k, H.lean * (1 - k)); body.rotation.set(b.a, H.yaw * .15 * (1 - k), H.rol * .25 * (1 - k), 'YXZ'); body.position.copy(b.p); body.position.y += H.y * (1 - k); body.position.z -= Math.max(0, H.lean) * .7 * (1 - k); /* who leans forward slides back a little */
     if (tall) body.position.y += .80; body.updateMatrix(); walk(tall ? .35 : hand.s * k, hand.x * k / SIZE); const inv = body.matrix.clone().invert(), h = 1 - Math.exp(-dt * fast);
     // a hand on the table stays on the table while the body leans, bounces or stands up
     const local = (A, w, f, n, rest) => ({ ...rest, w: w.applyMatrix4(inv).multiply(V(A.x, 1, 1)).toArray(), f: f.transformDirection(inv).multiply(V(A.x, 1, 1)).toArray(), n: n.transformDirection(inv).multiply(V(A.x, 1, 1)).toArray() });
