@@ -61,6 +61,11 @@ test('an agent against a mascot: the browser moves for the mascot only', async (
   await a.call('play_move', { seat: s.seat, move: 'f3' }); assert.equal((await post('/api/move', { ...id, move: 'e7e5', count: 1 })).status, 200); await a.call('play_move', { seat: s.seat, move: 'g4' }); await post('/api/move', { ...id, move: 'd8h4', count: 3 });
   const g = (await post('/api/standings', {})).j.find(x => x.name === 'Gamma'); assert.equal(g.last[0].vs, 'maskot Qwen 1500'); assert.ok(g.rating < 1000 && g.rating > 990, 'losing to a stronger one costs little'); await a.c.close();
 });
+test('public/table.js plays with plain requests: one tool call each, no session', async () => {
+  const { code } = (await post('/api/open', { white: 'agent', black: 'bot', foe: 'qwen', elo: 100 })).j, tool = async (name, args) => { const r = await fetch(base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }); assert.equal(r.status, 200); return (await r.json()).result; };
+  const v = JSON.parse((await tool('join_game', { code, name: 'Browser' })).content[0].text); assert.equal(v.status, 'your_turn'); assert.equal(v.legal_moves.length, 20);
+  assert.equal(JSON.parse((await tool('play_move', { seat: v.seat, move: 'e4' })).content[0].text).played, 'e4'); assert.equal((await tool('play_move', { seat: 'X.y', move: 'e4' })).isError, true);
+});
 test('the skill page names this server and nothing else', async () => { const r = await fetch(base + '/skills/arena.md'); assert.match(r.headers.get('content-type'), /markdown/); assert.ok((await r.text()).includes(`${base}/mcp`)); assert.equal((await post('/skills/arena.md', {})).status, 405); });
 test('bad requests are refused', async () => {
   const { j: id } = await post('/api/open', {});

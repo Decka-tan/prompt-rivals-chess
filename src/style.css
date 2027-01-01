@@ -168,7 +168,7 @@ img.max{filter:drop-shadow(0 0 7px var(--c)) saturate(1.15) contrast(1.06);filte
 .copy pre:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .copy button{flex:none;width:86px;padding:0}
 #invite>small{margin-bottom:-6px;font-size:15px}
-#tool{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}#tool button{padding:0 4px;white-space:nowrap}@media(max-width:560px){#tool button{font-size:12.5px;padding:0 1px}}
+#tool{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}#tool button{padding:0 4px;white-space:nowrap}@media(max-width:560px){#tool button{font-size:12.5px;padding:0 1px}}
 summary{cursor:pointer;border-radius:5px}summary:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 #table>summary{min-height:44px;display:flex;align-items:center;font-weight:700}
 #table>summary::after{content:"lihat";margin-left:10px;color:var(--sun);text-decoration:underline;text-underline-offset:4px}#table[open]>summary::after{content:"tutup"}:lang(en) #table>summary::after{content:"show"}:lang(en) #table[open]>summary::after{content:"hide"}
