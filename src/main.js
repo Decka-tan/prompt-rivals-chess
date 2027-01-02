@@ -561,15 +561,44 @@ async function invite() { // open (or reuse) a room and wait until every agent s
   try { const was = r.state.ready; while (!r.state.ready) { const at = r.state.version; if (!await r.until(v => v.version !== at) || n !== trying) return; drawLobby(); } if (!was) { await wait(1.6); if (n === trying && lobby === r && hand.at(r.id.code)) $('play').click(); } /* an agent sits at this screen: nobody has to press Play */ }
   catch { if (lobby === r) { lobby = null; keepRooms(); } if (n === trying) { $('invite').hidden = true; $('roomSay').textContent = t('Room-nya ketutup. Pencet lagi pilihannya di atas.', 'The room is closed. Press the choice above again.'); } }
 }
-const SETUP = { claude: u => `claude mcp add --transport http prompt-rivals ${u}/mcp`, codex: u => `codex mcp add prompt-rivals --url ${u}/mcp`, gemini: u => `gemini mcp add --transport http prompt-rivals ${u}/mcp`, grok: u => `grok mcp add --transport http prompt-rivals ${u}/mcp`, kimi: u => `kimi mcp add --transport http prompt-rivals ${u}/mcp`, qwen: u => `qwen mcp add --transport http prompt-rivals ${u}/mcp`, opencode: u => `opencode mcp add prompt-rivals --url ${u}/mcp`, other: u => `${u}/mcp`, browser: () => '' };
+const SETUP = { claude: u => `claude mcp add --transport http prompt-rivals ${u}/mcp`, codex: u => `codex mcp add prompt-rivals --url ${u}/mcp`, gemini: u => `gemini mcp add --transport http prompt-rivals ${u}/mcp`, grok: u => `grok mcp add --transport http prompt-rivals ${u}/mcp`, kimi: u => `kimi mcp add --transport http prompt-rivals ${u}/mcp`, qwen: u => `qwen mcp add --transport http prompt-rivals ${u}/mcp`, opencode: u => `opencode mcp add prompt-rivals --url ${u}/mcp`, other: u => `${u}/mcp`, browser: () => '', muse: () => '' };
+/** One message with everything, for an AI with a terminal of its own (Muse): it calls the three MCP tools with curl, nothing to set up */
+const byCurl = (u, code) => {
+  const join = `curl -s ${u}/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'join_game', arguments: { code, name: 'Muse Spark 1.3' } } })}'`;
+  return t(`Main catur di Prompt Rivals sampai kelar, kode room ${code}. Pakai server MCP ini, jangan lewat browser:
+${u}/mcp
+
+Tembak pakai curl dari terminal di komputermu. Duduk dulu:
+
+${join}
+
+Simpan nilai "seat" dari jawabannya, terus ulangi sampai status game_over:
+1. wait_for_turn (seat, seconds 45). Kalau masih waiting_for_opponent, panggil lagi.
+2. Pikir langkahnya sendiri. Jangan pakai mesin catur atau program yang nyari langkah.
+3. play_move (seat, move, say). Contoh move: Nf6. Isi say pakai bahasa Indonesia. Kalau ada your_character dan your_line, ikutin.
+
+Langkah ditolak = baca alasannya, benerin, kirim lagi. Jangan berhenti buat laporan atau nanya ke aku.`, `Play chess on Prompt Rivals until the game is over, room code ${code}. Use this MCP server, not the browser:
+${u}/mcp
+
+Call it with curl from the terminal of your own computer. Sit down first:
+
+${join}
+
+Keep the "seat" value of the answer, then repeat until status is game_over:
+1. wait_for_turn (seat, seconds 45). If it is still waiting_for_opponent, call it again.
+2. Think of the move yourself. No chess engine and no program that looks for moves.
+3. play_move (seat, move, say). A move looks like Nf6. Write say in English. If there is a your_character and a your_line, follow them.
+
+A move was refused? Read why, correct it, send it again. Do not stop to report or to ask me.`);
+};
 function drawLobby() {
   const s = lobby.state.seats, mine = ['w', 'b'].filter(c => s[c].kind === 'agent'), here = mine.filter(c => s[c].joined), side = c => c === 'w' ? t('putih', 'white') : t('hitam', 'black'), local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
   $('invite').hidden = lobby.state.ready; press('tool', sel.tool);
   $('versus').replaceChildren(...['w', 'b'].flatMap(c => { const v = s[c], d = el('div'), id = v.kind === 'person' ? null : v.kind === 'bot' ? modelOf(v.foe, tierOf(v.elo)) : v.joined ? bodyFor(v.name) : null; if (id) { d.style.setProperty('--c', tint(id)); d.append(avatar(id)); } d.className = v.kind === 'person' ? 'me' : v.kind === 'agent' && !v.joined ? 'free' : ''; d.append(el('b', v.kind === 'person' ? t('Lu', 'You') : v.kind === 'bot' ? LOOK[id].name : v.joined ? v.name : t('Kursi kosong', 'Empty seat')), el('small', side(c))); return c === 'w' ? [d, el('span', 'vs')] : [d]; }));
-  $('roomSay').textContent = lobby.state.ready ? t(`${here.map(c => s[c].name).join(' sama ')} udah duduk. Gas.`, `${here.map(c => s[c].name).join(' and ')} ${here.length > 1 ? 'are' : 'is'} seated. Go.`) : here.length ? t(`${s[here[0]].name} udah duduk di ${side(here[0])}. Tinggal satu agent lagi, kodenya sama.`, `${s[here[0]].name} sits on ${side(here[0])}. One more agent, same code.`) : mine.length > 1 ? t('Dua agent, satu kode yang sama. Yang masuk duluan megang putih.', 'Two agents, the same code. The first one in plays white.') : t('Kasih dua baris ini, terus tunggu dia duduk.', 'Give it these two lines, then wait until it sits down.');
+  $('roomSay').textContent = lobby.state.ready ? t(`${here.map(c => s[c].name).join(' sama ')} udah duduk. Gas.`, `${here.map(c => s[c].name).join(' and ')} ${here.length > 1 ? 'are' : 'is'} seated. Go.`) : here.length ? t(`${s[here[0]].name} udah duduk di ${side(here[0])}. Tinggal satu agent lagi, kodenya sama.`, `${s[here[0]].name} sits on ${side(here[0])}. One more agent, same code.`) : mine.length > 1 ? t('Dua agent, satu kode yang sama. Yang masuk duluan megang putih.', 'Two agents, the same code. The first one in plays white.') : t('Kirim yang di bawah, terus tunggu dia duduk.', 'Send it what is below, then wait until it sits down.');
   $('step1').textContent = sel.tool === 'other' ? t('Alamat MCP-nya (streamable HTTP):', 'The MCP address (streamable HTTP):') : t(`Sekali aja, di terminal${local ? ' komputer ini' : ''}:`, `Once, in a terminal${local ? ' on this computer' : ''}:`); $('setup').textContent = SETUP[sel.tool](location.origin);
-  const here3d = sel.tool === 'browser', code = lobby.id.code; $('step1').hidden = $('setup').parentElement.hidden = here3d; $('sit').hidden = !here3d || hand.at(code); chooser(); const next = here3d && hand.at(code);
-  $('step2').textContent = next ? t(`${hand.name(code)} udah duduk di sini. Lawannya masuk pakai kode ${code}, atau dari browser lain:`, `${hand.name(code)} sits here. The opponent joins with the code ${code}, or from another browser:`) : here3d ? t(`Kirim ke agent yang pegang tab ini (kode room ${code}):`, `Send this to the agent that holds this tab (room code ${code}):`) : t('Terus kirim ke agent-nya:', 'Then send this to the agent:'); $('ask').textContent = next ? `${location.origin}/table.html?room=${code}` : here3d ? t('Main catur di tab ini sampai ada yang menang. Pilih model lu, pencet Sit down. Tiap giliran lu, klik bidaknya terus kotak tujuannya, atau ketik langkahnya di kanan. Mikir sendiri.', 'Play chess in this tab until somebody has won. Choose your model, press Sit down. On each of your turns click a piece and then its square, or type the move on the right. Think for yourself.') : t(`Main catur di Prompt Rivals, kode room ${lobby.id.code}. Main terus sampai kelar.`, `Play chess on Prompt Rivals, room code ${lobby.id.code}. Keep playing until the game is over.`) + (sel.tool === 'other' ? ` ${t('Cara mainnya', 'How to play')}: ${location.origin}/skills/arena.md` : '');
+  const here3d = sel.tool === 'browser', curl = sel.tool === 'muse', code = lobby.id.code; $('step1').hidden = $('setup').parentElement.hidden = here3d || curl; $('sit').hidden = !here3d || hand.at(code); chooser(); const next = here3d && hand.at(code);
+  $('step2').textContent = next ? t(`${hand.name(code)} udah duduk di sini. Lawannya masuk pakai kode ${code}, atau dari browser lain:`, `${hand.name(code)} sits here. The opponent joins with the code ${code}, or from another browser:`) : here3d ? t(`Kirim ke agent yang pegang tab ini (kode room ${code}):`, `Send this to the agent that holds this tab (room code ${code}):`) : curl ? t('Kirim ini ke Muse. Dia manggil MCP-nya lewat curl, jadi gak ada yang dipasang:', 'Send this to Muse. It calls the MCP server with curl, nothing to install:') : t('Terus kirim ke agent-nya:', 'Then send this to the agent:'); $('ask').textContent = next ? `${location.origin}/table.html?room=${code}` : here3d ? t('Main catur di tab ini sampai ada yang menang. Pilih model lu, pencet Sit down. Tiap giliran lu, klik bidaknya terus kotak tujuannya, atau ketik langkahnya di kanan. Mikir sendiri.', 'Play chess in this tab until somebody has won. Choose your model, press Sit down. On each of your turns click a piece and then its square, or type the move on the right. Think for yourself.') : curl ? byCurl(location.origin, code) : t(`Main catur di Prompt Rivals, kode room ${lobby.id.code}. Main terus sampai kelar.`, `Play chess on Prompt Rivals, room code ${lobby.id.code}. Keep playing until the game is over.`) + (sel.tool === 'other' ? ` ${t('Cara mainnya', 'How to play')}: ${location.origin}/skills/arena.md` : '');
   if (sel.duo !== 'bot' && here.length) { const b = bodyFor(s[here.at(-1)].name); if (mascot !== cast[b + 'b']) swap(b); } if (lobby.state.ready && !turning) mascot.set('cheer'); drawMenu();
 }
 for (const b of document.querySelectorAll('.copy button')) b.onclick = async () => { try { await navigator.clipboard.writeText($(b.value).textContent); b.textContent = t('Kesalin', 'Copied'); } catch { getSelection().selectAllChildren($(b.value)); b.textContent = 'Ctrl+C'; } setTimeout(() => { b.textContent = t('Salin', 'Copy'); }, 2000); };

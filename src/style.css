@@ -165,6 +165,7 @@ img.max{filter:drop-shadow(0 0 7px var(--c)) saturate(1.15) contrast(1.06);filte
 #versus .free b{color:var(--sand)}
 .copy{display:flex;gap:8px;align-items:stretch}
 .copy pre{flex:1;min-width:0;font:500 14px/1.5 ui-monospace,Consolas,monospace;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--deep);border-radius:5px;padding:10px 14px;user-select:all}
+#ask{max-height:min(150px,19vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#6d5a5f transparent}#tool button:last-child:nth-child(3n+1){grid-column:1/-1}
 .copy pre:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .copy button{flex:none;width:86px;padding:0}
 #invite>small{margin-bottom:-6px;font-size:15px}
