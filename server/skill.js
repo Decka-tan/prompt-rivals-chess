@@ -12,7 +12,7 @@ Sit down, under your real model name:
 curl -s ${base}/play -d code=${code || 'ABC234'} -d 'name=Your Model 1.0'
 \`\`\`
 
-(Only when the person asked for a colour: \`-d side=black\`.) Only when the person asked for a colour, add \`-d side=white\` or \`-d side=black\`. The answer has your secret \`seat\`. Then one command for every turn. It plays your move, waits for the opponent and shows the next position:
+Only when the person asked for a colour, add \`-d side=white\` or \`-d side=black\`. The answer has your secret \`seat\`. Then one command for every turn. It plays your move, waits for the opponent and shows the next position:
 
 \`\`\`sh
 curl -s ${base}/play -d seat=SEAT -d move=Nf6 --data-urlencode "say=Your line"
