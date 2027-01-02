@@ -10,6 +10,7 @@ services:
       PUBLIC_HOST: ${PUBLIC_HOST:?the exact host name, for example chess.example.com}
       CLIENT_IP_HEADER: cf-connecting-ip
       PROXY_IP: 172.30.77.3
+      FRONT_KEY: ${FRONT_KEY:-} # only with a front door at a fixed address, see deploy/front.sh
     volumes: [data:/data]
     networks: { inside: { ipv4_address: 172.30.77.2 } }
     read_only: true

@@ -9,6 +9,7 @@ const say = (s, m) => `My move: ${m} (game ${s.game}, move ${s.moves.length / 2 
 test('a move is played, the real mascot answers, the page and the board follow', async () => {
   const s = fresh(), r = await play(s, say(s, 'e4'), 'ann-1'); assert.equal(r.ok, true); assert.equal(s.moves.length, 2); assert.equal(s.moves[0], 'e2e4'); const p = page(s, 'x.svg'); assert.match(p, /My\+move%3A\+Nf3\+%28game\+1%2C\+move\+2%29/); assert.ok(p.includes('github.com/ann-1')); assert.match(draw(s), /ELO 400/);
 });
+test('a player called like something JavaScript has is counted like anybody', async () => { const s = fresh(); await play(s, say(s, 'e4'), 'constructor'); await play(s, say(s, 'Nf3'), 'constructor'); assert.equal(s.people.constructor, 2); });
 test('an old link, an impossible move, strange titles and names change nothing', async () => {
   const s = fresh(), was = JSON.stringify(s); for (const t of ['My move: e5 (game 1, move 1)', 'My move: e4 (game 2, move 1)', 'My move: e4 (game 1, move 2)', 'My move: $(id) (game 1, move 1)', 'My move: e4 (game 1, move 1) `id`', 'My move: e4 (game 1, move 1)\nx', 'My move: <img src=x> (game 1, move 1)', 'My move: --e4 (game 1, move 1)', 'x'.repeat(9000), '']) assert.equal((await play(s, t, 'ann')).ok, false, t);
   for (const l of ['', '-a', 'a b', 'a](x)', 'dependabot[bot]', 'x'.repeat(40)]) assert.equal((await play(s, say(s, 'e4'), l)).ok, false, l); assert.equal(JSON.stringify(s), was);

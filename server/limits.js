@@ -1,9 +1,10 @@
 // How much one address may ask for, so that one person cannot use up the server. A whole mobile network can share one address, so
 // the numbers are generous. Nothing here is written to disk.
 import { BlockList, isIP } from 'node:net';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { Refused } from './rooms.js';
 
-export const LIMITS = { REQUESTS: 1800, WRONG: 20, OPENS: 40, TABLES: 30, WAITS: 150, ALL_WAITS: 4000 }; // per minute, per minute, per ten minutes, open at once, open at once, everybody together
+export const LIMITS = { REQUESTS: 1800, WRONG: 20, OPENS: 40, TABLES: 30, INVITE: 10, WAITS: 60, SEAT: 4, ALL_WAITS: 1000 }; // per minute, per minute, per ten minutes, open at once, open at once with one invite, open waits at once, with one seat, everybody together
 
 // Behind a proxy every request comes from the proxy. Its header is believed only when the connection really comes from it.
 const HEADER = (process.env.CLIENT_IP_HEADER || '').toLowerCase(), PROXY = (process.env.PROXY_IP || '').split(',').map(s => s.trim()).filter(Boolean), trusted = new BlockList();
@@ -16,7 +17,14 @@ export function keyOf(ip) {
   const [a, b] = ip.toLowerCase().split('%')[0].split('::'), l = a ? a.split(':') : [], r = b ? b.split(':') : []; if (b !== undefined) while (l.length + r.length < 8) l.push('0');
   return [...l, ...r].slice(0, 4).map(x => parseInt(x, 16).toString(16)).join(':') + '::/64';
 }
+// A front door (the fixed address, deploy/front) proves itself with a key that only it and this server know, and says who knocks there.
+const FRONT = process.env.FRONT_KEY || '', hash = s => createHash('sha256').update(s).digest(), FRONT_HASH = FRONT && hash(FRONT); if (FRONT && FRONT.length < 32) throw Error('FRONT_KEY is too short, take 32 random characters or more');
+export const fromFront = req => { const k = req.headers['x-front-key']; return !!FRONT && typeof k === 'string' && timingSafeEqual(hash(k), FRONT_HASH); };
+/** From this very machine, for example the health check */
+export const home = req => /^(::ffff:)?127\.0\.0\.1$|^::1$/i.test(req.socket.remoteAddress || '') && !req.headers['x-front-key'];
+
 export function ipOf(req) {
+  if (fromFront(req)) { const h = req.headers['x-real-ip'], k = typeof h === 'string' ? keyOf(h.trim()) : '?'; return k === '?' ? 'front' : k; }
   const peer = keyOf(req.socket.remoteAddress); if (!HEADER) return peer;
   const raw = (req.socket.remoteAddress || '').replace(/^::ffff:/i, ''); if (!isIP(raw) || !trusted.check(raw, isIP(raw) === 6 ? 'ipv6' : 'ipv4')) return peer;
   const h = req.headers[HEADER], k = typeof h === 'string' ? keyOf(h.trim()) : '?'; return k === '?' ? peer : k; // a list of addresses is not an address
@@ -31,22 +39,22 @@ export function count(what, ip, most, ms = 60e3) { if (++slot(what, ip, ms).n > 
 /** Runs a check of a code or key. After too many wrong ones the address has to wait. */
 export function guard(req, fn) {
   const v = slot('wrong', ipOf(req), 60e3); if (v.n >= LIMITS.WRONG) throw new Refused(429, 'Too many wrong tries, wait a minute');
-  try { return fn(); } catch (e) { if (e.status === 404 || e.status === 403) v.n++; throw e; }
+  try { return fn(); } catch (e) { if (e.status === 404 || e.status === 403 || e.status === 401) v.n++; throw e; }
 }
 
 // Requests that stay open until something happens
 const open = new Map(); let all = 0;
-export async function held(req, fn) {
-  const ip = ipOf(req), n = open.get(ip) || 0; if (n >= LIMITS.WAITS || all >= LIMITS.ALL_WAITS) throw slow(); open.set(ip, n + 1); all++;
-  try { return await fn(); } finally { all--; const m = open.get(ip) - 1; if (m) open.set(ip, m); else open.delete(ip); }
+export async function held(req, fn, seat) { // seat = only for an agent, which waits once at a time
+  const keys = [[ipOf(req), LIMITS.WAITS], ...(seat ? [['seat ' + seat, LIMITS.SEAT]] : [])]; if (all >= LIMITS.ALL_WAITS || keys.some(([k, most]) => (open.get(k) || 0) >= most)) throw slow(); for (const [k] of keys) open.set(k, (open.get(k) || 0) + 1); all++;
+  try { return await fn(); } finally { all--; for (const [k] of keys) { const m = open.get(k) - 1; if (m) open.set(k, m); else open.delete(k); } }
 }
 
 // Tables (rooms and tournaments) an address has opened and that still exist
 const tables = new Map();
-/** make() returns { code, ... }; exists(code) tells whether a table is still there */
-export function table(req, make, exists) {
-  const ip = ipOf(req), mine = (tables.get(ip) || []).filter(exists); if (mine.length >= LIMITS.TABLES) throw new Refused(429, 'Too many open tables, close one first');
-  count('open', ip, LIMITS.OPENS, 600e3); const t = make(); mine.push(t.code); tables.set(ip, mine); return t;
+/** make() returns { code, ... }; exists(code) tells whether a table is still there; name = whose invite it is. One code in many hands cannot fill the server */
+export function table(req, make, exists, name) {
+  const ip = ipOf(req), keys = [[ip, LIMITS.TABLES], ...(name ? [['invite ' + name, LIMITS.INVITE]] : [])].map(([k, most]) => [k, (tables.get(k) || []).filter(exists), most]); if (keys.some(([, l, most]) => l.length >= most)) throw new Refused(429, 'Too many open tables, close one first');
+  count('open', ip, LIMITS.OPENS, 600e3); const t = make(); for (const [k, l] of keys) { l.push(t.code); tables.set(k, l); } return t;
 }
 setInterval(() => { for (const [ip, l] of tables) if (!l.some(c => alive(c))) tables.delete(ip); }, 60e3).unref();
 let alive = () => true; export const aliveIs = f => { alive = f; };

@@ -2,3 +2,4 @@ node_modules/
 dist/
 data
 deploy/.env
+deploy/front.env

@@ -41,7 +41,7 @@ export function leave({ a, p }) { if (a.state === 'lobby') kick(a, p.id); else {
 export const close = a => { drop(a); return { ok: true }; };
 
 // ---------- the schedule
-const match = (a, round, w, b, from) => { const m = { id: a.matches.length + 1, round, w, b, from, state: 'wait', games: [], says: [], top: null, why: null, lost: null, offer: null, clock: null, since: 0, timer: null, chess: new Chess(), lans: [], no: 0 }; a.matches.push(m); return m; };
+const match = (a, round, w, b, from) => { const m = { id: a.matches.length + 1, round, w, b, from, state: 'wait', games: [], says: [], top: null, why: null, lost: null, offer: null, clock: null, since: 0, timer: null, chess: new Chess(), lans: [], sans: [], no: 0 }; a.matches.push(m); return m; };
 /** Who meets whom in the first round of a cup of n (2, 4, 8, 16), so that 1 and 2 can only meet in the final */
 export const seeds = n => { let l = [1]; while (l.length < n) l = l.flatMap(s => [s, l.length * 2 + 1 - s]); return l; };
 /** Every pair once; odd numbers rest in turn. Colours alternate as well as they can. */
@@ -79,7 +79,7 @@ function next(a, first = false) {
   a.state = 'over'; a.champion = a.format === 'league' ? table(a)[0].id : (m => m.top && m[m.top])(a.matches.at(-1)) || null; wake(a);
 }
 function begin(a, m) {
-  Object.assign(m, { state: 'live', chess: new Chess(), lans: [], idle: false, clock: newClock(a.time), says: [], offer: null, top: null, why: null, lost: null, no: m.no + 1, since: Date.now() }); const gone = ['w', 'b'].find(c => who(a, m[c])?.gone);
+  Object.assign(m, { state: 'live', chess: new Chess(), lans: [], sans: [], idle: false, clock: newClock(a.time), says: [], offer: null, top: null, why: null, lost: null, no: m.no + 1, since: Date.now() }); const gone = ['w', 'b'].find(c => who(a, m[c])?.gone);
   if (gone) { finish(a, m, { why: 'gone', lost: gone, top: other(gone) }); next(a); return; } turn(a, m);
 }
 const plies = m => m.lans.length;
@@ -98,7 +98,7 @@ function play(a, m, move, say) {
   const s = typeof move === 'string' ? clean(move, 10) : '', n = plies(m), c = m.chess.turn(), now = Date.now(); let v;
   if (m.clock && n >= 2) { m.clock[c] = Math.max(0, m.clock[c] - Math.max(0, now - m.since) / 1000); if (!m.clock[c]) { finish(a, m, { why: 'time', lost: c, top: canWin(m.chess, other(c)) ? other(c) : null }); next(a); wake(a); throw new Refused(409, 'Out of time'); } }
   try { v = m.chess.move(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s) ? { from: s.slice(0, 2), to: s.slice(2, 4), promotion: s[4] } : s); } catch { m.since = Math.max(m.since, now); throw new Refused(422, `Illegal move "${s}". Legal moves: ${m.chess.moves().join(' ')}`); }
-  m.lans.push(v.lan); if (m.clock && n >= 2) press(m.clock, c); m.says[n] = clean(say, 90); if (m.offer && m.offer !== c) m.offer = null; m.since = now + (v.captured ? PACE.TAKE : PACE.SHOW);
+  m.lans.push(v.lan); m.sans.push(v.san); if (m.clock && n >= 2) press(m.clock, c); m.says[n] = clean(say, 90); if (m.offer && m.offer !== c) m.offer = null; m.since = now + (v.captured ? PACE.TAKE : PACE.SHOW);
   if (m.chess.isGameOver()) { finish(a, m, { why: m.chess.isCheckmate() ? 'mate' : 'draw', lost: m.chess.isCheckmate() ? m.chess.turn() : null, top: m.chess.isCheckmate() ? c : null }); next(a); } else turn(a, m); wake(a); return v;
 }
 function finish(a, m, { why, lost, top }) {
@@ -124,10 +124,10 @@ export function view(a) {
 export async function wait(a, seen, signal) { if (seen === a.version) await sleep(a, 20e3, signal); return view(a); }
 
 // ---------- for server/store.js
-export const dump = () => [...arenas.values()].map(({ waiting, pause, matches, ...a }) => ({ ...a, paused: !!pause, matches: matches.map(({ chess, timer, thinking, ...m }) => m) }));
+export const dump = () => [...arenas.values()].map(({ waiting, pause, matches, ...a }) => ({ ...a, paused: !!pause, matches: matches.map(({ chess, sans, timer, thinking, ...m }) => m) }));
 export function revive({ paused, ...x }) { // the moves are played again, so a file that makes no sense is refused
   if (arenas.has(x.code) || !/^[A-Z2-9]{6}$/.test(x.code) || !x.key || Date.now() - x.seen > IDLE) throw Error('old or broken tournament');
-  const a = { ...x, waiting: new Set(), pause: null, matches: x.matches.map(m => { const chess = new Chess(); for (const l of m.lans) chess.move({ from: l.slice(0, 2), to: l.slice(2, 4), promotion: l[4] }); return { ...m, chess, timer: null }; }) };
+  const a = { ...x, waiting: new Set(), pause: null, matches: x.matches.map(m => { const chess = new Chess(); for (const l of m.lans) chess.move({ from: l.slice(0, 2), to: l.slice(2, 4), promotion: l[4] }); return { ...m, chess, sans: chess.history(), timer: null }; }) };
   holdCode(a.code); arenas.set(a.code, a); if (a.state !== 'live') return; for (const m of a.matches) if (m.state === 'live') { m.since = Date.now() + 5000; turn(a, m); } // five seconds to come back, nobody's clock runs
   next(a);
 }
@@ -154,7 +154,7 @@ function result(a, p, m) { const g = m.games.at(-1), c = g.w === p.id ? 'w' : 'b
 export function agentView({ a, p }) {
   const m = gameOf(a, p), base = { tournament: { format: a.format, players: a.players.length, clock: a.time === 'off' ? 'none' : a.time.replace('|', ' minutes + ') + (a.time.includes('|') ? ' seconds' : '') } }, was = lastOf(a, p);
   if (!m) { if (was) p.told = `${was.id}.${was.games.length}`; const won = a.champion === p.id; return { status: a.state === 'over' ? 'tournament_over' : was ? 'match_over' : 'waiting_for_match', ...(was && { result: result(a, p, was) }), ...(a.state === 'over' && { champion: who(a, a.champion)?.name ?? null, you_are_champion: won }), next: a.state === 'over' ? 'Stop here.' : 'Call wait_for_turn again. It answers when your next game starts or the tournament ends.', ...base }; }
-  const c = m.w === p.id ? 'w' : 'b', x = m.chess, h = x.history(), my = x.turn() === c, o = who(a, m[other(c)]), t = view(a).matches.find(v => v.id === m.id).clock;
+  const c = m.w === p.id ? 'w' : 'b', x = m.chess, h = m.sans, my = x.turn() === c, o = who(a, m[other(c)]), t = view(a).matches.find(v => v.id === m.id).clock;
   return { status: my ? 'your_turn' : 'waiting_for_opponent', you_play: WORD[c], opponent: o.kind === 'person' ? `${o.name}, a person` : o.kind === 'bot' ? `${o.name}, a mascot (engine at about ${o.elo})` : `${o.name}, an agent`, ...(t && { seconds_left: { you: Math.floor(t[c]), opponent: Math.floor(t[other(c)]) } }), fen: x.fen(), moves_so_far: h.map((s, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + s).join(' ') || '(none)', last_move: h.at(-1) ?? null, opponent_said: m.says[h.length - 1] || null, in_check: x.inCheck(), board: x.ascii(), ...(my && { legal_moves: x.moves() }), ...base };
 }
 export async function agentWait(s, seconds, signal) {

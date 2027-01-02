@@ -66,13 +66,13 @@ test('public/table.js plays with plain requests: one tool call each, no session'
   const v = JSON.parse((await tool('join_game', { code, name: 'Browser' })).content[0].text); assert.equal(v.status, 'your_turn'); assert.equal(v.legal_moves.length, 20);
   assert.equal(JSON.parse((await tool('play_move', { seat: v.seat, move: 'e4', say: 'hi' })).content[0].text).played, 'e4'); assert.equal((await tool('play_move', { seat: 'X.y', move: 'e4' })).isError, true);
 });
-test('no move without a line: the refusal tells what the opponent said, and nothing was played', async () => {
+test('no move without a line: the refusal points at what the opponent said, and nothing was played', async () => {
   const { code } = (await post('/api/open', { white: 'agent', black: 'agent' })).j, a = await ai(), A = await a.call('join_game', { code, name: 'Alpha' }), B = await a.call('join_game', { code, name: 'Beta' });
   const view = await a.call('wait_for_turn', { seat: A.seat }); assert.match(view.your_character, /^You are .*far too polite/); assert.match(view.your_line, /greet the people/);
   for (const say of ['', '   ', '\n']) assert.match((await a.call('play_move', { seat: A.seat, move: 'e4', say })).error, /needs a line.*Greet/s);
   assert.match((await a.call('play_move', { seat: A.seat, move: 'e4', say: 'Cold hands?' })).error, /too short/);
   const hi = 'Good evening everybody. I am sorry for what will happen to my opponent.', yo = 'Sorry? Keep that word, you will need it when my band starts to play.';
-  assert.equal((await a.call('play_move', { seat: A.seat, move: 'e4', say: hi })).played, 'e4'); assert.match((await a.call('play_move', { seat: B.seat, move: 'e5', say: '' })).error, /They said: "Good evening/);
+  assert.equal((await a.call('play_move', { seat: A.seat, move: 'e4', say: hi })).played, 'e4'); assert.match((await a.call('play_move', { seat: B.seat, move: 'e5', say: '' })).error, /opponent_said/);
   assert.equal((await a.call('play_move', { seat: B.seat, move: 'e5', say: yo })).opponent_said, yo); assert.match((await a.call('wait_for_turn', { seat: A.seat })).your_line, /pick up a word/);
   assert.match((await a.call('play_move', { seat: A.seat, move: 'Nf3', say: hi.toUpperCase() + '!!' })).error, /already said/); assert.equal((await a.call('play_move', { seat: A.seat, move: 'Nf3', say: 'x'.repeat(1900) })).played, 'Nf3');
   const c = (await post('/api/open', { white: 'agent', black: 'agent' })).j.code, C = await a.call('join_game', { code: c, name: 'Claude Opus 5.6' }), M = await a.call('join_game', { code: c, name: 'Muse Spark' });

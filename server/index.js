@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { extname, join } from 'node:path';
-import { handle, hostOk } from './app.js';
+import { handle, hostOf } from './app.js';
 import { keep, save } from './store.js';
 
 const DIST = fileURLToPath(new URL('../dist', import.meta.url)), PORT = +process.env.PORT || 5188, HOST = process.env.HOST || '127.0.0.1', PUBLIC = !!process.env.PUBLIC_HOST;
@@ -23,7 +23,7 @@ const server = createServer({ maxHeaderSize: 8192, headersTimeout: 10e3, request
   if (await handle(req, res)) return;
   const plain = (status, text, more) => { res.writeHead(status, { 'content-type': 'text/plain', ...more }); res.end(text); };
   if (req.method !== 'GET' && req.method !== 'HEAD') return plain(405, 'GET only', { allow: 'GET, HEAD' });
-  if (!hostOk(req.headers.host)) return plain(403, 'Unknown host');
+  if (!hostOf(req)) return plain(403, 'Unknown host');
   const f = files.get(req.url.split('?')[0]); if (!f) return plain(404, 'Not found');
   const { data } = f, r = /^bytes=(\d{1,12})-(\d{0,12})$/.exec(req.headers.range || ''), from = r ? +r[1] : 0, to = r && r[2] ? Math.min(+r[2], data.length - 1) : data.length - 1; // Safari asks for songs in parts
   if (r && (from > to || from >= data.length)) return plain(416, '', { 'content-range': `bytes */${data.length}` });

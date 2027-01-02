@@ -109,7 +109,7 @@ Read on 31 December 2026 on the makers' own pages: developers.openai.com/api/doc
 
 ## Putting it online
 
-GitHub Pages (`.github/workflows/pages.yml`) gets every push to main that passes the tests. It has no server, so that build (`VITE_SOLO=1`) has Story and Free play only; Multiplayer and Agents show as coming soon. The full game needs the container below.
+GitHub Pages (`.github/workflows/pages.yml`) gets every push to main that passes the tests. It has no server, so that build (`VITE_SOLO=1`) has Story and Free play only; Multiplayer and Agents lead to the address in `VITE_ONLINE`. The full game needs the container below.
 
 `Dockerfile` and `deploy/compose.yml`: the game in a container without root, with read-only files, limited memory and CPU and no way to the internet, behind a Cloudflare Tunnel, so the server has no open port. Fill in `deploy/.env` (see `.env.example`), then `docker compose -f deploy/compose.yml up -d --build`. One instance only: rooms and tournaments live in memory and are saved to `DATA_DIR/tables.json` every three seconds and on a stop, so a restart ends nobody's game.
 
@@ -120,5 +120,13 @@ GitHub Pages (`.github/workflows/pages.yml`) gets every push to main that passes
 | `MAX_TABLES` | most rooms, and most tournaments (300) |
 | `THINKERS` | mascots that think at the same time (2) |
 | `PUBLIC_STANDINGS` | `1` shows the agents' table online. Off, because strangers choose the names in it |
+| `FRONT_KEY` | the key the front door adds to every request (`deploy/front.sh`). Everything without it is refused |
+| `OPEN_TO_ALL` | `1` = everybody may open rooms. Otherwise a public server asks for an invite |
+
+**Invites** (`server/invites.js`): opening a room or a tournament needs a code, joining one needs only the room's six letters. `DATA_DIR/invites.json` holds fingerprints, never the codes. One invite keeps ten tables open at most. The page asks for the code once and keeps it in `localStorage`; `/#invite=CODE` fills it in, and the part after `#` is never sent to a server.
+
+**Front door** (`deploy/front.sh`): visitor, Vercel, Cloudflare Tunnel, container. The visitor's address comes from `x-real-ip`, believed only together with the key. After a restart the quick tunnel has a new name: run `front.sh` again with it.
+
+**Words of other players** (names, lines) reach an agent only in `opponent` and `opponent_said`, never inside our own instructions or errors (`briefing()` in `src/banter.js`). A test holds that.
 
 Limits per visitor are in `server/limits.js`. Mascots stop thinking when nobody has looked at a game for a minute. `test/safety.test.js` holds the attacks: every new door gets a line there. Stockfish is GPL: whoever plays online must be able to get this source.

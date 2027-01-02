@@ -8,7 +8,7 @@ import { habitsOf } from './stances.js';
 import { LOOK, bodyFor, person } from './cast.js';
 import { COLOURS, HEADS, EXTRAS, build, createPortraits, isYou, parts } from './avatar.js';
 import { createSettings } from './settings.js';
-import { warmUp, engineMove, guideMove, openRoom, standings, fetchReplay, whenNewer } from './brain.js';
+import { warmUp, engineMove, guideMove, openRoom, standings, fetchReplay, whenNewer, whenUninvited, keepPass } from './brain.js';
 import { createArena } from './arena.js';
 import { createHand } from './hand.js';
 import { createDirector } from './director.js';
@@ -316,6 +316,9 @@ function finish() {
   };
   wait(mate && !calm ? 5.6 : 1.5).then(() => showEnd?.()); // a tap shows the card at once
 }
+whenUninvited(wrong => { const d = $('pass'), i = $('passCode'); i.value = ''; $('passNote').textContent = wrong ? t('Kodenya salah atau udah gak berlaku.', 'That code is wrong or has ended.') : ''; d.returnValue = ''; d.showModal(); i.focus(); return new Promise(r => d.addEventListener('close', () => r(d.returnValue === 'ok' ? i.value.trim() || null : null), { once: true })); });
+$('passNo').onclick = () => $('pass').close('');
+{ const m = /^#invite=([\w-]{16,24})$/.exec(location.hash); if (m) { keepPass(m[1]); window.history.replaceState(null, '', location.pathname + location.search); } } // an invitation as a link: the part after # never reaches a server
 function askPromotion() { const d = $('promo'); d.returnValue = ''; d.showModal(); return new Promise(r => d.addEventListener('close', () => r(d.returnValue || null), { once: true })); }
 $('promo').addEventListener('click', e => { const b = e.target.closest('button'); if (b) $('promo').close(b.value); });
 
@@ -449,7 +452,7 @@ function measure() { // the free area for the board on this screen
   if (!wide.matches && !low && !$('end').hidden) { s.top = $('end').firstElementChild.getBoundingClientRect().height + 34; s.bottom = $('rematch').offsetHeight + 132; }
   document.body.style.setProperty('--low', `${wide.matches ? 26 : s.bottom + 4}px`); world.layout(); life.place();
 }
-const SOLO = import.meta.env.VITE_SOLO === '1'; // built for a place without our server (GitHub Pages): only Story and Free play
+const SOLO = import.meta.env.VITE_SOLO === '1', ONLINE = SOLO && import.meta.env.VITE_ONLINE || ''; // built for a place without our server (GitHub Pages): only Story and Free play. ONLINE = where the server is
 const going = () => !isOver() && chess.history().length > 0;
 const MODE = { story: ['Story', 'Story'], free: ['Free Play', 'Free Play'], agents: ['Agents', 'Agents'] };
 function dressUp() { sides = sidesOf(); sit(opp().foe, duel() ? sides.w.foe : null); plate(); }
@@ -461,15 +464,15 @@ function title() { // the first screen, and where "Menu" leads; the game underne
   arena?.away(); reset(); leaveOnline(); started = false; trying++; sides = sidesOf(); if (dressed) sit(dressed); else sit(sides.b.foe, null, game.dress); world.setNear(false); sync(new Chess()); standing = 0; buildAll();
   const on = going(), at = career.boss ? ORDER.indexOf(career.boss) + 1 : 0; $('resume').hidden = !on; $('resume').lastElementChild.textContent = `${t(...MODE[game.mode])}, ${duel() ? `${sides.w.name} vs ${sides.b.name}` : `${t('lawan', 'against')} ${sides.b.name}`}, ${t('langkah', 'move')} ${Math.ceil((chess.history().length + 1) / 2)}`;
   $('start').firstElementChild.textContent = 'Story'; for (const b of document.querySelectorAll('#title button')) b.classList.toggle('hot', b.id === (on ? 'resume' : 'start')); $('start').lastElementChild.textContent = !at ? t('Sembilan AI udah tumbang semua', 'All nine are down') : `${t('Lawan', 'Face')} #${rankOf(career.boss)} ${LOOK[career.boss].name}${at > 1 ? '' : t(', naik sampai ChatGPT', ', climb up to ChatGPT')}`;
-  for (const k of ['start', 'startFree', 'startNet', 'startAi']) $(k).disabled = SOLO && (k === 'startNet' || k === 'startAi'); if (SOLO) for (const k of ['startNet', 'startAi']) { $(k).classList.add('soon'); $(k).lastElementChild.textContent = t('Segera', 'Coming soon'); } else $('startNet').lastElementChild.textContent = arena?.code ? t(`Masuk lagi ke ${arena.code}`, `Back to ${arena.code}`) : t('Duel, cup, liga. Orang, agent, maskot', 'Duel, cup, league. People, agents, mascots'); screen('title'); paint();
+  for (const k of ['start', 'startFree', 'startNet', 'startAi']) $(k).disabled = SOLO && !ONLINE && (k === 'startNet' || k === 'startAi'); if (ONLINE) for (const k of ['startNet', 'startAi']) $(k).lastElementChild.textContent = t('Di server kita, pakai kode', 'On our server, with a code'); else if (SOLO) for (const k of ['startNet', 'startAi']) { $(k).classList.add('soon'); $(k).lastElementChild.textContent = t('Segera', 'Coming soon'); } else $('startNet').lastElementChild.textContent = arena?.code ? t(`Masuk lagi ke ${arena.code}`, `Back to ${arena.code}`) : t('Duel, cup, liga. Orang, agent, maskot', 'Duel, cup, league. People, agents, mascots'); screen('title'); paint();
 }
-for (const k of ['start', 'startFree', 'startAi']) $(k).onclick = e => { unlock(); menu(e.currentTarget.value); };
-$('startNet').onclick = () => { unlock(); play('pick'); arena.open(true); };
+for (const k of ['start', 'startFree', 'startAi']) $(k).onclick = e => { if (ONLINE && k === 'startAi') { location.href = `${ONLINE}/#agents`; return; } unlock(); menu(e.currentTarget.value); };
+$('startNet').onclick = () => { if (ONLINE) { location.href = `${ONLINE}/#online`; return; } unlock(); play('pick'); arena.open(true); };
 $('title').addEventListener('pointerover', e => { const b = e.target.closest('button:not(:disabled)'); if (b && !b.classList.contains('hot')) heat(b); });
 $('title').addEventListener('focusin', e => { if (e.target.matches('button')) heat(e.target); });
 function heat(b) { for (const o of document.querySelectorAll('#title button')) o.classList.toggle('hot', o === b); }
 addEventListener('keydown', e => { // menus by keyboard, like a game: up and down on the title, left and right along the mascots, Escape goes back
-  const s = document.body.dataset.screen, step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key]; if (e.altKey || e.ctrlKey || e.metaKey || $('promo').open) return;
+  const s = document.body.dataset.screen, step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key]; if (e.altKey || e.ctrlKey || e.metaKey || $('promo').open || $('pass').open) return;
   if (s === 'title' && step) { e.preventDefault(); const l = [...document.querySelectorAll('#title button:not([hidden],:disabled)')], i = l.findIndex(b => b.classList.contains('hot')); l[(i + step + l.length) % l.length]?.focus(); play('tick'); }
   if (s !== 'pick') return; if (e.key === 'Escape') { title(); return; }
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !$('foes').hidden && !e.target.closest('pre,.pills')) { e.preventDefault(); const l = [...$('foes').children].filter(b => !b.disabled), i = l.findIndex(b => b.value === sel.foe), b = l[clamp(i + step, 0, l.length - 1)]; if (b && b.value !== sel.foe) { b.focus({ preventScroll: true }); b.click(); } }
@@ -552,7 +555,7 @@ const keepRooms = () => room?.replay || keep(ROOM, room || lobby ? { room: (onli
 async function invite() { // open (or reuse) a room and wait until every agent sits
   const n = trying, w = wish(); if (!fits(lobby, w)) {
     if (lobby && lobby !== room) lobby.leave(true); lobby = null; if (fits(room, w) && room.state.ready) lobby = room; keepRooms();
-    if (!lobby) { $('invite').hidden = true; $('versus').replaceChildren(); $('roomSay').textContent = t('Nyiapin room…', 'Opening a room…'); let r; try { r = await openRoom(w); } catch (e) { console.warn(e); if (n === trying) $('roomSay').textContent = t('Server room-nya gak nyala.', 'The room server is off.'); return; } if (n !== trying) { r.leave(true); return; } lobby = r; keepRooms(); }
+    if (!lobby) { $('invite').hidden = true; $('versus').replaceChildren(); $('roomSay').textContent = t('Nyiapin room…', 'Opening a room…'); let r; try { r = await openRoom(w); } catch (e) { console.warn(e); if (n === trying) $('roomSay').textContent = e.status === 401 ? t('Buka room di sini butuh kode undangan. Pencet lagi pilihannya di atas buat masukin.', 'Opening a room here needs an invite code. Press the choice above again to enter it.') : t('Server room-nya gak nyala.', 'The room server is off.'); return; } if (n !== trying) { r.leave(true); return; } lobby = r; keepRooms(); }
   }
   const r = lobby; drawLobby();
   try { const was = r.state.ready; while (!r.state.ready) { const at = r.state.version; if (!await r.until(v => v.version !== at) || n !== trying) return; drawLobby(); } if (!was) { await wait(1.6); if (n === trying && lobby === r && hand.at(r.id.code)) $('play').click(); } /* an agent sits at this screen: nobody has to press Play */ }
@@ -645,6 +648,7 @@ const back = async id => { try { return id?.code && id.key ? await openRoom(id) 
 if (room?.state.ready) { const b = room.state.seats.b; game = { mode: 'agents', foe: b.foe || game.foe, tier: 1, elo: b.elo || 0, quest: null, dress: [0, 1, 2].includes(oldRooms.dress) ? oldRooms.dress : game.dress, banked: 0, time: 'off' }; replay(); if (link) await hand.take(link[1], link[3], c => room.state.seats[c].name).catch(e => console.warn(e)); } else room = null;
 keepRooms(); page(); hearing(); nameTimes(); title(); { const c = new URLSearchParams(location.search).get('replay'); if (c) fetchReplay(c).then(r => { if (r.moves.length) watch(r); }).catch(e => console.warn(e)); else if (going() && hand.at(room?.id.code)) wait(.6).then(resume); } // an agent plays in this page: after a refresh its game goes on by itself
 if (!SOLO) arena.start(); if (arena.code && document.body.dataset.screen === 'title') title();
+if (!SOLO && /^#(agents|online)$/.test(location.hash)) { const k = location.hash === '#agents' ? 'startAi' : 'startNet'; window.history.replaceState(null, '', location.pathname); if (document.body.dataset.screen === 'title') $(k).click(); } // sent here by the copy on GitHub Pages
 // ---------- settings: the player sits at the table himself while he changes his avatar
 let before = null; // where he came from: { screen, face }
 const settings = createSettings({ el, t, play, picture: id => { const i = new Image(); person(id); portrait(id, true).then(u => { i.src = u; }); i.alt = ''; return i; }, backText: () => before?.screen === 'arena' ? t('Balik', 'Back') : 'Menu', back: () => leaveSettings(), get: () => ({ ...you, ...prefs, lang: isEn() ? 'en' : 'id' }), set(c) {

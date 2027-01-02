@@ -1,4 +1,4 @@
-# Story and Free play on GitHub Pages. Multiplayer and Agents need the server, so this build shows them as coming soon.
+# Story and Free play on GitHub Pages. Multiplayer and Agents need the server, so this build sends people there.
 name: Pages
 on:
   push:
@@ -28,6 +28,7 @@ jobs:
       - run: npm run build
         env:
           VITE_SOLO: '1'
+          VITE_ONLINE: https://prompt-rivals-chess.vercel.app
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist

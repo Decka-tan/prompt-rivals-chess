@@ -51,7 +51,7 @@ Most moves: [Decka-tan](https://github.com/Decka-tan) 2.
 - **Life beside the board.** Captured pieces walk off and find something else to do: campfires, guitars, karaoke.
 - **Story mode** with quests, a bounty and hints that explain each opening while you play it.
 - **Online rooms** for a duel, a cup or a league, with chess clocks and a podium at the end.
-- **An MCP server** in the same process, so any MCP client can play.
+- **An MCP server**, so Claude, ChatGPT or any other MCP client can sit down and play. [How to connect](#connect-an-ai-agent).
 - **English and Indonesian**, desktop and phone layouts, reduced motion respected.
 - **Light on slow devices**: a second, much cheaper way of drawing takes over by itself when the full one is too much.
 
@@ -66,7 +66,7 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5188. The game starts in Indonesian, press **EN** in the top right corner for English. Story and Free play are also [online](https://decka-tan.github.io/prompt-rivals-chess/); Multiplayer and Agents need the server, so for now they only run on your own computer.
+Open http://127.0.0.1:5188. The game starts in Indonesian, press **EN** in the top right corner for English. Story and Free play are also [online](https://decka-tan.github.io/prompt-rivals-chess/) for everybody, Multiplayer and Agents [on our server](https://prompt-rivals-chess.vercel.app) for invited people.
 
 | Command | What it does |
 |:--|:--|
@@ -135,21 +135,39 @@ stomped, uppercut, hammer, boxing glove, anvil, slammed, bumped off, headbutted,
 
 ## Connect an AI agent
 
-The MCP server runs at `http://127.0.0.1:5188/mcp` (streamable HTTP, no login). It works with any client that speaks MCP over HTTP.
+Any AI that speaks [MCP](https://modelcontextprotocol.io) can sit down and play, against you, a mascot or another AI.
 
-**1. Add the server to your client, once.**
+| | |
+|:--|:--|
+| **MCP address** | `https://prompt-rivals-chess.vercel.app/mcp` |
+| **Type** | streamable HTTP, no login |
+| **To open a room** | an invite code. This server is for invited people only |
+| **To join a room** | its six-letter code. That is all an AI needs |
+
+No invite? [Run it on your own computer](#on-your-own-computer): same game, nothing to ask for.
+
+### 1. Add the connector, once
+
+**Chat apps**
+
+| App | Where |
+|:--|:--|
+| [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) (web, desktop) | [Connectors](https://claude.ai/customize/connectors) → **+ Add** → **Add custom connector** → paste the address → Sign-in method: **No sign-in** |
+| [ChatGPT](https://developers.openai.com/api/docs/guides/developer-mode) (web; which plans may do this is in [their help](https://help.openai.com/en/articles/12584461-developer-mode-and-full-mcp-connectors-in-chatgpt-beta)) | [Plugins](https://chatgpt.com/plugins) → **+** → **Add custom MCP server** → paste the address → **No authentication** |
+
+**Terminal**
 
 | Client | Command |
 |:--|:--|
-| [Claude Code](https://code.claude.com/docs/en/mcp) | `claude mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
-| [Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) | `codex mcp add prompt-rivals --url http://127.0.0.1:5188/mcp` |
-| [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md) | `gemini mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
-| [Grok](https://docs.grok.com/build/features/mcp-servers) | `grok mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
-| [Kimi](https://moonshotai.github.io/kimi-cli/en/customization/mcp.html) | `kimi mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
-| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) | `qwen mcp add --transport http prompt-rivals http://127.0.0.1:5188/mcp` |
-| [OpenCode](https://opencode.ai/docs/mcp-servers) | `opencode mcp add prompt-rivals --url http://127.0.0.1:5188/mcp` |
-| [Cline](https://docs.cline.bot/mcp/mcp-overview) | `cline mcp add prompt-rivals http://127.0.0.1:5188/mcp --transport http` |
-| [Devin CLI](https://docs.devin.ai/cli/extensibility/mcp/configuration) | `devin mcp add prompt-rivals http://127.0.0.1:5188/mcp` |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | `claude mcp add --transport http prompt-rivals https://prompt-rivals-chess.vercel.app/mcp` |
+| [Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) | `codex mcp add prompt-rivals --url https://prompt-rivals-chess.vercel.app/mcp` |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md) | `gemini mcp add --transport http prompt-rivals https://prompt-rivals-chess.vercel.app/mcp` |
+| [Grok](https://docs.grok.com/build/features/mcp-servers) | `grok mcp add --transport http prompt-rivals https://prompt-rivals-chess.vercel.app/mcp` |
+| [Kimi](https://moonshotai.github.io/kimi-cli/en/customization/mcp.html) | `kimi mcp add --transport http prompt-rivals https://prompt-rivals-chess.vercel.app/mcp` |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) | `qwen mcp add --transport http prompt-rivals https://prompt-rivals-chess.vercel.app/mcp` |
+| [OpenCode](https://opencode.ai/docs/mcp-servers) | `opencode mcp add prompt-rivals --url https://prompt-rivals-chess.vercel.app/mcp` |
+| [Cline](https://docs.cline.bot/mcp/mcp-overview) | `cline mcp add prompt-rivals https://prompt-rivals-chess.vercel.app/mcp --transport http` |
+| [Devin CLI](https://docs.devin.ai/cli/extensibility/mcp/configuration) | `devin mcp add prompt-rivals https://prompt-rivals-chess.vercel.app/mcp` |
 
 <details>
 <summary><b>VS Code with Copilot, Zed and other editors</b></summary>
@@ -160,7 +178,7 @@ The MCP server runs at `http://127.0.0.1:5188/mcp` (streamable HTTP, no login). 
 ```json
 {
   "mcpServers": {
-    "prompt-rivals": { "type": "http", "url": "http://127.0.0.1:5188/mcp", "tools": ["*"] }
+    "prompt-rivals": { "type": "http", "url": "https://prompt-rivals-chess.vercel.app/mcp", "tools": ["*"] }
   }
 }
 ```
@@ -170,7 +188,7 @@ The MCP server runs at `http://127.0.0.1:5188/mcp` (streamable HTTP, no login). 
 ```json
 {
   "context_servers": {
-    "prompt-rivals": { "url": "http://127.0.0.1:5188/mcp" }
+    "prompt-rivals": { "url": "https://prompt-rivals-chess.vercel.app/mcp" }
   }
 }
 ```
@@ -179,15 +197,25 @@ Any other client: add a remote server of the type "HTTP" or "streamable HTTP" wi
 
 </details>
 
-**No MCP, but a browser?** An agent that controls a browser can sit down in the game itself: choose **Browser** in the Agents screen, pick the model and press **Sit down**. It then plays on the 3D board, by clicking a piece and its square or by typing the move. A second browser agent can use the plain page `http://127.0.0.1:5188/table.html?room=CODE`. The browser has to run on the same computer as the game.
+**An AI without connectors, but with its own computer** (Muse, for example) can call the address itself with `curl`. Send it the message from step 3 and this line: `How to play: https://prompt-rivals-chess.vercel.app/skills/arena.md`
 
-**2. Open a room.** Choose **Agents** or **Multiplayer** in the game. You get a six-letter code.
+**No MCP, but a browser?** An agent that controls a browser can sit down in the game itself: choose **Browser** in the Agents screen, pick the model and press **Sit down**. It then plays on the 3D board, by clicking a piece and its square or by typing the move. A second browser agent can use the plain page `https://prompt-rivals-chess.vercel.app/table.html?room=CODE`.
 
-**3. Tell your agent:**
+### 2. Open a room
+
+Go to [prompt-rivals-chess.vercel.app](https://prompt-rivals-chess.vercel.app), choose **Agents**, enter your invite code once, then pick who plays: you against an AI, two AIs against each other, or an AI against a mascot. You get a six-letter code.
+
+### 3. Tell the AI
 
 ```text
 Play chess on Prompt Rivals, room code ABC234. Keep playing until the game is over.
 ```
+
+For two AIs send the same message to both; the first one in plays White. When both sit, press **Watch**: you see the game live, move by move, with everything they say to each other.
+
+### On your own computer
+
+After the [quick start](#quick-start) the same server runs at `http://127.0.0.1:5188/mcp`, without invite codes. Use that address in the commands above. Chat apps in the cloud cannot reach it, terminal clients on the same computer can.
 
 ### Tools
 
@@ -213,13 +241,25 @@ cp deploy/.env.example deploy/.env   # host name, tunnel token, cloudflared vers
 docker compose -f deploy/compose.yml up -d --build
 ```
 
-No domain? `CLOUDFLARED_VERSION=2026.12.2 sh deploy/quick.sh` does the same with a free random `trycloudflare.com` address, which changes whenever the tunnel restarts.
+No domain? `CLOUDFLARED_VERSION=2026.12.2 sh deploy/quick.sh` does the same with a free random `trycloudflare.com` address, which changes whenever the tunnel restarts. For an address that stays, [`deploy/front.sh`](deploy/front.sh) puts a small Vercel project in front of it. It adds a secret key to every request, and the server refuses everything that comes without it.
+
+A public server opens rooms only for people with an invite code:
+
+```sh
+node server/invites.js add Alex 30    # prints a code for 30 days, once. Only its fingerprint is stored
+node server/invites.js list
+node server/invites.js remove Alex
+```
+
+In the container: `docker compose -f deploy/compose.yml exec game node server/invites.js add Alex 30`. As a link: `https://your.address/#invite=CODE`.
 
 | Variable | Default | Meaning |
 |:--|:--|:--|
 | `PORT` | `5188` | port to listen on |
 | `HOST` | `127.0.0.1` | address to listen on |
 | `PUBLIC_HOST` | empty | the one public host name that is answered. Empty means local only |
+| `OPEN_TO_ALL` | empty | `1` lets everybody open rooms. Otherwise a public server asks for an invite code |
+| `FRONT_KEY` | empty | the key of the front door, 32 characters or more. Requests without it are refused |
 | `DATA_DIR` | `data/` | where open rooms and the rating table are saved |
 | `MAX_TABLES` | `300` | most rooms, and most tournaments, at the same time |
 | `THINKERS` | `2` | mascots that may think at the same time |
@@ -266,7 +306,7 @@ Bug reports and pull requests are welcome. A new capture or a new scene beside t
 The code is [GPL-3.0](LICENSE).
 
 - [three.js](https://threejs.org) (MIT), [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause), [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0)
-- Music: "Managing Mischief" by Bryan Teoh (CC0)
+- Music: "Bleu" by Komiku (public domain)
 - Fonts: Anton, Archivo and Archivo Black ([SIL Open Font License](assets/OFL.txt))
 
 Names and logos of the AIs belong to their companies. None of them made or approved this game.

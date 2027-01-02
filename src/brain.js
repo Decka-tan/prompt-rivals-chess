@@ -44,11 +44,17 @@ async function post(path, body, signal) {
   const b = r.headers.get('x-build'), mine = /index-([\w-]+)\.js/.exec(document.querySelector('script[src*="/index-"]')?.src)?.[1]; if (b && mine && b !== mine) newer(b);
   if (!r.ok) throw Object.assign(Error(j.error || 'Server ' + r.status), { status: r.status }); return j;
 }
+// A public server opens tables only for invited people. The code is asked once and stays in this browser.
+const PASS = 'prompt-rivals-invite'; let askPass = async () => null; export const whenUninvited = f => { askPass = f; };
+const pass = () => { try { return localStorage.getItem(PASS) || ''; } catch { return ''; } }; export const keepPass = c => { try { if (c) localStorage.setItem(PASS, c); else localStorage.removeItem(PASS); } catch { /* private window: asked again next time */ } };
+async function opening(path, body) {
+  for (let code = pass(); ;) try { const r = await post(path, code ? { ...body, invite: code } : body); if (code) keepPass(code); return r; } catch (e) { if (e.status !== 401) throw e; if (code) keepPass(''); code = await askPass(!!code); if (!code) throw e; }
+}
 export const fetchReplay = code => post('replay', { code });
 export const standings = () => post('standings', {});
 /** seats: { white, black, foe, elo } for a new room, or { code, key } of one that is still open */
 export async function openRoom(seats) {
-  const id = seats.key ? seats : await post('open', seats), stop = new AbortController(); let v = await post('wait', { ...id, seen: -1 });
+  const id = seats.key ? seats : await opening('open', seats), stop = new AbortController(); let v = await post('wait', { ...id, seen: -1 });
   const nap = ms => new Promise(r => setTimeout(r, ms));
   // keeps asking until ok(state) is true; a dropped connection is retried, a closed room is not
   async function until(ok, onTrouble) {
@@ -64,7 +70,7 @@ export async function openRoom(seats) {
 }
 
 // ---------- a tournament (server/arena.js)
-export const arenaCall = (what, body) => post('arena/' + what, body);
+export const arenaCall = (what, body) => (what === 'open' ? opening : post)('arena/' + what, body);
 /** Asks for the state over and over. see(view) on every change, trouble(true) while the server is away, lost() when it is gone. Returns stop(). */
 export function followArena(code, see, trouble, lost) {
   const stop = new AbortController(); let seen = -1;

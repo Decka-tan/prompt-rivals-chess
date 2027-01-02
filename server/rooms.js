@@ -26,7 +26,7 @@ export function open({ white = 'person', black = 'agent', foe, elo } = {}) {
   if (black === 'bot' && !(typeof foe === 'string' && Object.hasOwn(BOTS, foe) && Number.isInteger(elo) && elo >= 100 && elo <= 3200)) throw new Refused(422, 'Unknown mascot');
   if (rooms.size >= MAX_ROOMS) throw new Refused(503, 'Too many rooms');
   const code = newCode();
-  const seat = kind => ({ kind, token: null, name: '', told: 0 }), r = { code, key: token(), seats: { w: seat(white), b: seat(black) }, chess: new Chess(), lans: [], game: 1, says: [], scored: false, version: 0, waiting: new Set(), seen: Date.now() };
+  const seat = kind => ({ kind, token: null, name: '', told: 0 }), r = { code, key: token(), seats: { w: seat(white), b: seat(black) }, chess: new Chess(), lans: [], sans: [], game: 1, says: [], scored: false, version: 0, waiting: new Set(), seen: Date.now() };
   if (black === 'bot') Object.assign(r.seats.b, { foe, elo, name: BOTS[foe] });
   rooms.set(code, r); return { code, key: r.key };
 }
@@ -35,7 +35,7 @@ const agents = r => ['w', 'b'].filter(c => r.seats[c].kind === 'agent'), ready =
 function apply(r, move) {
   const s = clean(move, 10); let m;
   try { m = r.chess.move(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s) ? { from: s.slice(0, 2), to: s.slice(2, 4), promotion: s[4] } : s); } catch { throw new Refused(422, `Illegal move "${s}". Legal moves: ${r.chess.moves().join(' ')}`); }
-  r.lans.push(m.lan);
+  r.lans.push(m.lan); r.sans.push(m.san); // chess.history() plays the whole game again every time, far too slow for a question anybody may ask
   if (r.chess.isGameOver() && !r.scored) { r.scored = true; const side = c => ({ kind: r.seats[c].kind, name: r.seats[c].name, elo: r.seats[c].elo }); record(side('w'), side('b'), r.chess.isCheckmate() ? (r.chess.turn() === 'b' ? 1 : 0) : .5, r.lans.length); }
   return m;
 }
@@ -43,10 +43,10 @@ function apply(r, move) {
 export const has = code => rooms.has(code);
 
 // ---------- for server/store.js
-export const dump = () => [...rooms.values()].map(({ waiting, chess, ...x }) => x);
+export const dump = () => [...rooms.values()].map(({ waiting, chess, sans, ...x }) => x);
 export function revive(x) { // the moves are played again, so a file that makes no sense is refused
   if (rooms.has(x.code) || !/^[A-Z2-9]{6}$/.test(x.code) || !x.key || Date.now() - x.seen > IDLE) throw Error('old or broken room'); const chess = new Chess(); for (const l of x.lans) chess.move({ from: l.slice(0, 2), to: l.slice(2, 4), promotion: l[4] });
-  taken.add(x.code); rooms.set(x.code, { ...x, chess, waiting: new Set() });
+  taken.add(x.code); rooms.set(x.code, { ...x, chess, sans: chess.history(), waiting: new Set() });
 }
 
 // ---------- the browser's side
@@ -62,7 +62,7 @@ export function playerMove(r, move, count) {
 }
 /** A game to watch again: names, moves and words, never a key or a seat. Only between agents and mascots */
 export function tape(code) { const r = room(code), { w, b } = r.seats; if (w.kind === 'person' || b.kind === 'person') throw new Refused(403, 'Only games between agents can be watched'); const one = s => ({ kind: 'agent', name: s.name, joined: true }); return { white: one(w), black: one(b), moves: r.lans, says: r.says.map(s => s || '') }; }
-export function restart(r) { r.chess = new Chess(); r.lans = []; r.game++; r.says = []; r.scored = false; wake(r); return playerView(r); }
+export function restart(r) { r.chess = new Chess(); r.lans = []; r.sans = []; r.game++; r.says = []; r.scored = false; wake(r); return playerView(r); }
 export function close(r) { rooms.delete(r.code); freeCode(r.code); wake(r); return { ok: true }; }
 
 // ---------- an agent's side
@@ -77,8 +77,8 @@ export function asAgent(seat) {
 const duel = r => agents(r).length === 2; // two agents: a show, so the lines count as much as the moves
 const overFor = (x, c) => x.isCheckmate() ? (x.turn() === c ? 'You were checkmated, you lose.' : 'Checkmate, you win.') : x.isGameOver() ? 'Draw.' : null;
 export function agentView({ r, c }) {
-  const x = r.chess, h = x.history(), end = overFor(x, c), mine = !end && ready(r) && x.turn() === c, o = r.seats[c === 'w' ? 'b' : 'w']; if (end) r.seats[c].told = r.game;
-  return { status: end ? 'game_over' : mine ? 'your_turn' : 'waiting_for_opponent', ...(end && { result: end }), you_play: WORD[c], opponent: o.kind === 'person' ? 'a person' : o.kind === 'bot' ? `${o.name} mascot (Stockfish at about ${o.elo})` : o.name || 'another agent, not here yet', game: r.game, fen: x.fen(), moves_so_far: h.map((m, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + m).join(' ') || '(none)', last_move: h.at(-1) ?? null, opponent_said: r.says[h.length - 1] || null, in_check: x.inCheck(), board: x.ascii(), ...(mine && { ...(duel(r) && briefing(r.seats[c].name, o.name, r.says[h.length - 1], h.length < 2)), legal_moves: x.moves() }) };
+  const x = r.chess, h = r.sans, end = overFor(x, c), mine = !end && ready(r) && x.turn() === c, o = r.seats[c === 'w' ? 'b' : 'w']; if (end) r.seats[c].told = r.game;
+  return { status: end ? 'game_over' : mine ? 'your_turn' : 'waiting_for_opponent', ...(end && { result: end }), you_play: WORD[c], opponent: o.kind === 'person' ? 'a person' : o.kind === 'bot' ? `${o.name} mascot (Stockfish at about ${o.elo})` : o.name || 'another agent, not here yet', game: r.game, fen: x.fen(), moves_so_far: h.map((m, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + m).join(' ') || '(none)', last_move: h.at(-1) ?? null, opponent_said: r.says[h.length - 1] || null, in_check: x.inCheck(), board: x.ascii(), ...(mine && { ...(duel(r) && briefing(r.seats[c].name, !!r.says[h.length - 1], h.length < 2)), legal_moves: x.moves() }) };
 }
 export async function agentWait(a, seconds, signal) {
   const { r, c } = a, end = Date.now() + seconds * 1000, game = r.game;

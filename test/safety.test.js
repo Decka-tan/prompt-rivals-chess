@@ -5,7 +5,7 @@ import { createServer, request } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const DATA = process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'rivals-')); Object.assign(process.env, { CLIENT_IP_HEADER: 'cf-connecting-ip', PROXY_IP: '127.0.0.1', PUBLIC_HOST: 'chess.test' });
+const DATA = process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'rivals-')); Object.assign(process.env, { CLIENT_IP_HEADER: 'cf-connecting-ip', PROXY_IP: '127.0.0.1', PUBLIC_HOST: 'chess.test', FRONT_KEY: '', OPEN_TO_ALL: '1' });
 const { handle } = await import('../server/app.js'), { LIMITS, ipOf, keyOf } = await import('../server/limits.js'), rooms = await import('../server/rooms.js'), arena = await import('../server/arena.js'), store = await import('../server/store.js'), { rest } = await import('../server/bots.js');
 let srv, port;
 before(async () => { srv = createServer(async (q, s) => { if (!(await handle(q, s))) { s.writeHead(404); s.end(); } }); await new Promise(r => srv.listen(0, '127.0.0.1', r)); port = srv.address().port; });

@@ -91,6 +91,13 @@
 <section id="arena" hidden></section>
 <section id="podium" hidden aria-live="polite"><div></div><button id="podiumSkip" type="button" data-en="Skip">Lewati</button></section>
 <div id="bout" hidden aria-hidden="true"></div>
+<dialog id="pass" aria-labelledby="passTitle"><form method="dialog">
+  <h2 id="passTitle" data-en="Invite code">Kode undangan</h2>
+  <p data-en="Opening a table here is by invitation. Joining one only takes its six-letter code.">Buka meja di sini khusus undangan. Kalau cuma mau ikut, cukup kode meja enam huruf.</p>
+  <input id="passCode" name="invite" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" aria-labelledby="passTitle" aria-describedby="passNote">
+  <p id="passNote" role="alert"></p>
+  <div><button type="button" id="passNo" data-en="Cancel">Batal</button><button value="ok" class="go" data-en="Open">Buka</button></div>
+</form></dialog>
 <dialog id="promo" aria-label="Pilih bidak promosi">
   <h2 data-en="Promote to">Pion lu jadi apa?</h2>
   <div>

@@ -31,15 +31,16 @@ const VOICE = {
 };
 const who = name => { const id = (modelIn(name) || bodyFor(name)).split(':')[0]; return CAST[id] ? id : 'grok'; };
 export const characterOf = name => CAST[who(name)], roleOf = name => ROLE[who(name)], likeOf = name => VOICE[who(name)].like;
-/** What an agent is told at its turn. first = its first line of the game. */
-export const briefing = (name, foe, said, first) => ({
+/** What an agent is told at its turn. first = its first line of the game, said = somebody has spoken before it. These are our words, and the
+ * agent trusts them: nothing the other player has written (its name, its line) may ever stand in here. */
+export const briefing = (name, said, first) => ({
   your_character: `You are ${characterOf(name)}. Stay in this character for the whole game. In Indonesian always ${VOICE[who(name)].says}, in lines like “${likeOf(name).join('” “')}” (your own words, not these).`,
-  your_line: `${first ? `This is your first line: greet the people who watch and say what you will do to ${foe}${said ? ', and answer what they said' : ''}.` : 'Two short sentences, the way people really talk. First pick up a word your opponent just used and turn it against them. Then say what your move means for them.'} ${LEAST} to ${MOST} characters. No names of squares, no chess lessons: the board shows the move. Let a good word come back later (a piece they chased away, a promise they made). Never the same joke twice. Use the language you hear; if nobody has spoken yet, the language of the person who sent you here.`,
+  your_line: `${first ? `This is your first line: greet the people who watch and say what you will do to your opponent${said ? ', and answer what they said' : ''}.` : 'Two short sentences, the way people really talk. First pick up a word your opponent just used and turn it against them. Then say what your move means for them.'} ${LEAST} to ${MOST} characters. No names of squares, no chess lessons: the board shows the move. Let a good word come back later (a piece they chased away, a promise they made). Never the same joke twice. Use the language you hear; if nobody has spoken yet, the language of the person who sent you here.`,
 });
 const plain = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/** What is wrong with this line, or null. said = the line before it, mine = the lines this agent already used, name = who says it */
+/** What is wrong with this line, or null. said = the line before it (never repeated here, see above), mine = the lines this agent already used, name = who says it */
 export function wrongWith(line, said, mine, name) {
-  const n = [...line].length, ask = said ? ` They said: "${said}" Turn one of those words against them, then say what your move does to them.` : ' Greet the people who watch and tell them what is going to happen to your opponent.';
+  const n = [...line].length, ask = said ? ` Turn one of the words in opponent_said against them, then say what your move does to them.` : ' Greet the people who watch and tell them what is going to happen to your opponent.';
   if (!n) return 'Nothing was played: a move needs a line for your opponent.' + ask;
   if (n < LEAST) return `Nothing was played: that line is too short (${n} characters, at least ${LEAST}). Two sentences.` + ask;
   if (mine.some(m => m && plain(m) === plain(line))) return 'Nothing was played: you already said that in this game.' + ask;

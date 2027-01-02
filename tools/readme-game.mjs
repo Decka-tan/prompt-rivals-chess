@@ -27,7 +27,7 @@ export async function play(s, title, login, answer = botMove) {
   const m = TITLE.exec(title); if (!m || !LOGIN.test(login)) return { ok: false, text: 'That is not a move I can read. Please use one of the links under the board.' };
   if (+m[2] !== s.game || +m[3] !== turnOf(s)) return { ok: false, text: 'Somebody was faster, the board has changed. Have a look and pick a new move.' };
   const c = board(s), boss = s.boss; let v; try { v = c.move(m[1]); } catch { return { ok: false, text: `${m[1]} is not possible here. Please use one of the links under the board.` }; }
-  s.moves.push(v.lan); s.by.push(login); s.people[login] = (s.people[login] || 0) + 1; let r = null;
+  s.moves.push(v.lan); s.by.push(login); s.people[login] = (Object.hasOwn(s.people, login) ? s.people[login] : 0) + 1; let r = null;
   if (!c.isGameOver()) { r = c.move(await answer(c, eloIn(boss, 'boss'))); s.moves.push(r.lan); }
   const text = `You played **${v.san}**.` + (r ? ` ${BOTS[boss]} answered **${r.san}**. "${SAY[boss][s.moves.length % 3 | 0]}"` : ''); s.last = { say: r ? SAY[boss][s.moves.length % 3 | 0] : null };
   if (!c.isGameOver()) return { ok: true, text };
