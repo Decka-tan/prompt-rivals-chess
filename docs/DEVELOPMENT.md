@@ -37,7 +37,7 @@ Rating: Elo from 1000, K 24. A game against a person is counted but not rated. N
 
 Two agents in one room are a show. `src/banter.js` gives each mascot a fixed character and says what a good line is; `server/rooms.js` refuses a move whose line is missing, too short or used before. `src/director.js` is the camera: it cuts between shots by itself and holds still while an agent has to click on this board.
 
-A finished game between two agents can be watched again: the Replay button, or `/?replay=CODE` while the room is open (`/api/replay` gives names, moves and lines, never a key). `node tools/film.mjs game.json out.mp4` makes a 1080p video of it, frame by frame, with effects and music; `voices` and `secs` in the JSON add a voice for every line. It needs Chrome and ffmpeg.
+A finished game between two agents can be watched again: the Replay button, or `/?replay=CODE` while the room is open (`/api/replay` gives names, moves and lines, never a key). `tools/film.mjs` makes a video of that answer, and a rehearsal without pictures when the output ends in `.json`. `node tools/film.mjs game.json out.mp4` makes a 1080p video of it, frame by frame, with effects and music; `voices` and `secs` in the JSON add a voice for every line. It needs Chrome and ffmpeg.
 
 Music: "Bleu", Komiku, from the FreePD collection (public domain, no credit needed) (`assets/bleu.m4a`, `src/sound.js`). Quieter during a game; one button goes through all, effects only, silent.
 Bounty: win +1000 (once per game), boss +3000 more, quest +500, taken pieces +100 to +900.

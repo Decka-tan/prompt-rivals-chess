@@ -458,3 +458,5 @@ body.versus[data-screen=play] :is(#top,#clock,#bar,#mind,#foe,#notes){opacity:0!
 #faceoff .w{left:56vw;transform:translateX(4vw)}#faceoff .b{right:58vw;text-align:right;transform:translateX(-4vw)}
 #faceoff[data-part=white] .w,#faceoff[data-part=black] .b{opacity:1;transform:none}
 @media(max-aspect-ratio:1/1){#faceoff b{top:17vh;width:90vw;font-size:clamp(34px,11vw,90px);translate:none}#faceoff .w{left:5vw}#faceoff .b{right:5vw}}
+/* two others played: the card of the winner hangs between them, where the names were */
+@media(min-width:900px){body.duel[data-screen=play] #verdict{position:fixed;top:56px;left:50%;width:340px;translate:-50% 0}}

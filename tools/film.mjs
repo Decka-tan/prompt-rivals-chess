@@ -1,5 +1,6 @@
 // Makes a video of a finished game between two agents, frame by frame, without the thinking.
 //   node tools/film.mjs game.json out.mp4 [fps] [seconds]      needs Chrome and ffmpeg; starts its own dev server
+//   node tools/film.mjs game.json out.json [fps] [seconds]     a rehearsal without pictures: what the subtitle and the hands do at every moment, in about a minute. The last picture goes to out.jpg
 // game.json = the answer of /api/replay, plus secs: [seconds each line takes] and voices: [a 48 kHz wave for each line], both optional.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,6 +20,11 @@ try {
   await js(`(async () => { const T = __test, L = window.film = { says: [], end: 0 }; L.rec = ${JSON.stringify({ ...game, voices: undefined })}; L.rec.onSay = (i, at) => L.says.push([i, at]); document.head.append(Object.assign(document.createElement('style'), { textContent: '#rematch,#end .row{display:none!important}' }));
     T.watch(L.rec); await new Promise(r => setTimeout(r, 4000)); L.says.length = 0; T.watch(L.rec); T.manual(); L.score = T.noteSounds(); L.from = T.clock; const ended = new WeakSet();
     L.next = async () => { await T.step(${1 / fps}, true); for (const a of document.getAnimations()) { if (ended.has(a)) continue; a.pause(); const t = +(a.currentTime || 0) + ${1000 / fps}, e = a.effect.getComputedTiming().endTime; if (t >= e) { ended.add(a); a.finish(); } else a.currentTime = t; } const s = T.state(); if (s.ended) L.end ||= T.clock; return L.end && T.clock - L.end > 10; }; })()`);
+  if (out.endsWith('.json')) { // the page believes that it is as slow as a real film (47 x), so what goes by the wall clock fails here too
+    await js(`void (film.log = [], (st => { window.setTimeout = (f, ms, ...a) => st(f, ms / 47, ...a); })(window.setTimeout))`);
+    for (let last = false, t = 0; !last && t < MOST;) [last, t] = await js(`(async () => { for (let i = 0; i < 40; i++) { const l = await film.next(), e = document.getElementById('talk'); film.log.push([+(__test.clock - film.from).toFixed(3), e.hidden ? '' : e.textContent, __test.seats.w.mood, __test.seats.b.mood]); if (l) return [true, 0]; } return [false, __test.clock - film.from]; })()`);
+    const all = await js('({ ended: !!film.end, log: film.log, says: film.says.map(([i, at]) => [i, at - film.from]), sounds: film.score.map(e => [e.k, e.at - film.from]) })'); writeFileSync(out, JSON.stringify(all)); writeFileSync(out.replace(/json$/, 'jpg'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 90 })).data, 'base64')); console.log(`${out}: ${all.log.at(-1)[0].toFixed(1)} s, ${all.says.length} lines, ${all.ended ? 'the game ends' : 'THE GAME DOES NOT END'}`); ws.close();
+  } else {
   const film = run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', fps, '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', join(dir, 'film.mp4')], { stdio: ['pipe', 'ignore', 'inherit'] }), filmed = done(film), t0 = Date.now(); let frames = 0;
   for (let last = false; !last && frames < MOST * fps; frames++) { last = await js('film.next()'); const shot = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 94, optimizeForSpeed: true }); if (!film.stdin.write(Buffer.from(shot.data, 'base64'))) await new Promise(r => film.stdin.once('drain', r)); if (frames % (fps * 10) === 0) console.log(`${frames / fps} s filmed, ${Math.round((Date.now() - t0) / 1000)} s of work`); }
   film.stdin.end(); await filmed; const secs = frames / fps, { from, says } = await js('({ from: film.from, says: film.says })');
@@ -28,4 +34,5 @@ try {
   const voice = spoken.length ? `${spoken.map((v, k) => `[${k + 3}:a]aresample=48000,adelay=${Math.round(v[1] * 1000)}:all=1[v${k}];`).join('')}${spoken.map((_, k) => `[v${k}]`).join('')}amix=inputs=${spoken.length}:normalize=0,apad,atrim=0:${secs},asplit[say][key];[2:a]atrim=0:${secs},volume=.22[m];[m][key]sidechaincompress=threshold=.03:ratio=5:attack=40:release=500[bed];[say][bed]` : `[2:a]atrim=0:${secs},volume=.3[bed];[bed]`;
   await done(run('ffmpeg', ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', `${voice}[1:a]amix=inputs=${spoken.length ? 3 : 2}:normalize=0,alimiter=limit=.9,afade=t=out:st=${Math.max(0, secs - 2)}:d=2[a]`, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', secs, '-movflags', '+faststart', out], { stdio: ['ignore', 'ignore', 'inherit'] }));
   console.log(`${out}: ${secs.toFixed(1)} s, ${spoken.length} lines spoken, at ${spoken.map(v => v[1].toFixed(2)).join(' ')}`); ws.close();
+  }
 } finally { await quit(); }
