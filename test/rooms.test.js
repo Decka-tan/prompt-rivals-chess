@@ -9,10 +9,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const DATA = process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'rivals-')); // results of tests stay out of the real standings
 const { handle } = await import('../server/app.js');
+const { rest } = await import('../server/bots.js');
 
 let srv, base, port, lines = 0;
 before(async () => { srv = createServer(async (q, s) => { if (!(await handle(q, s))) { s.writeHead(404); s.end(); } }); await new Promise(r => srv.listen(0, '127.0.0.1', r)); port = srv.address().port; base = `http://127.0.0.1:${port}`; });
-after(() => { srv.closeAllConnections(); srv.close(); rmSync(DATA, { recursive: true }); });
+after(() => { rest(); srv.closeAllConnections(); srv.close(); rmSync(DATA, { recursive: true }); });
 const post = async (path, body, headers = {}) => { const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) }); return { status: r.status, j: await r.json() }; };
 const ai = async () => { const c = new Client({ name: 't', version: '1' }); await c.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'))); return { c, call: async (name, args) => { const r = await c.callTool({ name, arguments: name === 'play_move' ? { seconds: 0, say: `My clock says it is ${++lines} past mating time, and yours has just stopped.`, ...args } : args }); const t = r.content[0].text; return r.isError ? { error: t } : JSON.parse(t); } }; };
 
@@ -55,11 +56,17 @@ test('two agents play each other and both get a rating', async () => {
   const rematch = b.call('wait_for_turn', { seat: B.seat, seconds: 10 }); await post('/api/restart', id); const again = await rematch; assert.deepEqual([again.status, again.game], ['your_turn', 2]);
   await post('/api/close', id); await a.c.close(); await b.c.close();
 });
-test('an agent against a mascot: the browser moves for the mascot only', async () => {
+test('an agent against a mascot: the server plays the mascot, nobody has to keep a page open', async () => {
   const { j: id } = await post('/api/open', { white: 'agent', black: 'bot', foe: 'qwen', elo: 1500 }), a = await ai(), s = await a.call('join_game', { code: id.code, name: 'Gamma' }); assert.match(s.opponent, /Qwen mascot.*1500/); assert.equal(s.status, 'your_turn');
   assert.equal((await post('/api/move', { ...id, move: 'f2f3', count: 0 })).status, 409);
-  await a.call('play_move', { seat: s.seat, move: 'f3' }); assert.equal((await post('/api/move', { ...id, move: 'e7e5', count: 1 })).status, 200); await a.call('play_move', { seat: s.seat, move: 'g4' }); await post('/api/move', { ...id, move: 'd8h4', count: 3 });
-  const g = (await post('/api/standings', {})).j.find(x => x.name === 'Gamma'); assert.equal(g.last[0].vs, 'maskot Qwen 1500'); assert.ok(g.rating < 1000 && g.rating > 990, 'losing to a stronger one costs little'); await a.c.close();
+  const t = await a.call('play_move', { seat: s.seat, move: 'f3', seconds: 30 }); assert.equal(t.status, 'your_turn'); assert.ok(t.last_move); const two = (await post('/api/wait', { ...id, seen: -1 })).j; assert.equal(two.moves.length, 2);
+  assert.equal((await a.call('play_move', { seat: s.seat, move: 'a3' })).status, 'waiting_for_opponent'); assert.equal((await post('/api/move', { ...id, move: 'a7a6', count: 3 })).status, 409, 'not even the browser moves for the mascot'); assert.equal((await a.call('wait_for_turn', { seat: s.seat, seconds: 30 })).status, 'your_turn');
+  await a.call('play_move', { seat: s.seat, move: 'h3' }); await post('/api/restart', id); await new Promise(r => setTimeout(r, 1700)); const again = (await post('/api/wait', { ...id, seen: -1 })).j; assert.deepEqual([again.game, again.moves.length], [2, 0], 'a move for the game before does not land in the new one'); await a.c.close();
+});
+test('a mascot that was thinking when the server stopped goes on afterwards', async () => {
+  const rooms = await import('../server/rooms.js'), { code } = rooms.open({ white: 'agent', black: 'bot', foe: 'glm', elo: 400 }), s = rooms.join(code, 'Delta'), a = rooms.asAgent(s.seat); rooms.agentMove(a, 'e4', 'Still there?');
+  const saved = JSON.parse(JSON.stringify(rooms.dump().find(r => r.code === code))); rooms.close(a.r); rooms.revive(saved); const v = await rooms.agentWait(rooms.asAgent(s.seat), 30); assert.equal(v.status, 'your_turn'); assert.match(v.moves_so_far, /^1\. e4 \S+$/);
+  const g = rooms.open({ white: 'agent', black: 'bot', foe: 'qwen', elo: 100 }), x = rooms.join(g.code, 'Epsilon'); rooms.close(rooms.asPlayer(g.code, g.key)); assert.throws(() => rooms.asAgent(x.seat), /No such room/);
 });
 test('public/table.js plays with plain requests: one tool call each, no session', async () => {
   const { code } = (await post('/api/open', { white: 'agent', black: 'bot', foe: 'qwen', elo: 100 })).j, tool = async (name, args) => { const r = await fetch(base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }); assert.equal(r.status, 200); return (await r.json()).result; };

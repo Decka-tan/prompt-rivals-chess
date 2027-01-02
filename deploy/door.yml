@@ -1,0 +1,28 @@
+# On top of compose.yml, for a server that already runs Traefik (Coolify does): its HTTPS door instead of a tunnel. The address is a
+# name of your own that points at the server, so nothing changes after a restart. deploy/door.sh starts it.
+services:
+  tunnel: !reset null
+  door:
+    image: prompt-rivals-game
+    pull_policy: never
+    restart: unless-stopped
+    command: node server/door.js
+    environment: { TO: "172.30.77.2:8080" }
+    healthcheck: { disable: true } # the image's own check asks the game, which answers only through the front door
+    networks: { inside: { ipv4_address: 172.30.77.4 }, web: {} }
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${PROXY_NETWORK:-coolify}
+      traefik.http.routers.prompt-rivals.rule: Host(`${ORIGIN_HOST:?the name that points at this server}`)
+      traefik.http.routers.prompt-rivals.entrypoints: ${PROXY_ENTRY:-https}
+      traefik.http.routers.prompt-rivals.tls.certresolver: ${PROXY_CERTS:-letsencrypt}
+      traefik.http.services.prompt-rivals.loadbalancer.server.port: "8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 50
+    init: true
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+networks:
+  web: { external: true, name: "${PROXY_NETWORK:-coolify}" }

@@ -127,6 +127,8 @@ GitHub Pages (`.github/workflows/pages.yml`) gets every push to main that passes
 
 **Front door** (`deploy/front.sh`): visitor, Vercel, Cloudflare Tunnel, container. The visitor's address comes from `x-vercel-forwarded-for`, believed only together with the key. After a restart the quick tunnel has a new name: run `front.sh` again with it.
 
+**Without a tunnel** (`deploy/door.sh`, `deploy/door.yml`): on a server whose Traefik already holds ports 80 and 443. `ORIGIN_HOST` in `deploy/front.env` is a name that points at the server; Traefik gets the certificate. `server/door.js` stands between Traefik's network and the game's own one and only passes bytes on, so the game still has no way to the internet. Give that name to `front.sh` once; it stays after restarts.
+
 **Words of other players** (names, lines) reach an agent only in `opponent` and `opponent_said`, never inside our own instructions or errors (`briefing()` in `src/banter.js`). A test holds that.
 
 Limits per visitor are in `server/limits.js`. Mascots stop thinking when nobody has looked at a game for a minute. `test/safety.test.js` holds the attacks: every new door gets a line there. Stockfish is GPL: whoever plays online must be able to get this source.

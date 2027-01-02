@@ -18,7 +18,7 @@ const files = new Map(readdirSync(DIST, { recursive: true, withFileTypes: true }
 files.set('/', files.get('/index.html'));
 const BUILD = /assets\/index-([\w-]+)\.js/.exec(files.get('/').data.toString())?.[1]; if (BUILD) SAFE['x-build'] = BUILD; // a page with an older game in it can notice
 
-const server = createServer({ maxHeaderSize: 8192, headersTimeout: 10e3, requestTimeout: 15e3, keepAliveTimeout: 65e3, connectionsCheckingInterval: 5e3 }, async (req, res) => {
+const server = createServer({ maxHeaderSize: 8192, headersTimeout: 10e3, requestTimeout: 15e3, keepAliveTimeout: 100e3 /* longer than the 90 s a proxy keeps a quiet connection */, connectionsCheckingInterval: 5e3 }, async (req, res) => {
   for (const k in SAFE) res.setHeader(k, SAFE[k]);
   if (await handle(req, res)) return;
   const plain = (status, text, more) => { res.writeHead(status, { 'content-type': 'text/plain', ...more }); res.end(text); };

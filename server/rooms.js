@@ -1,8 +1,9 @@
-// Rooms where AI agents (through MCP) play a person, a mascot or each other. The server owns the rules; the browser that opened the
-// room plays the sides that are not agents and shows the board.
+// Rooms where AI agents (through MCP) play a person, a mascot or each other. The server owns the rules and plays the mascots, so a
+// game goes on when nobody looks; the browser that opened the room plays the person and shows the board.
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { Chess } from 'chess.js';
 import { record } from './standings.js';
+import { botMove } from './bots.js';
 import { briefing, MOST, wrongWith } from '../src/banter.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX_ROOMS = +process.env.MAX_TABLES || 300, IDLE = 3600e3, WORD = { w: 'white', b: 'black' };
@@ -37,7 +38,13 @@ function apply(r, move) {
   try { m = r.chess.move(/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(s) ? { from: s.slice(0, 2), to: s.slice(2, 4), promotion: s[4] } : s); } catch { throw new Refused(422, `Illegal move "${s}". Legal moves: ${r.chess.moves().join(' ')}`); }
   r.lans.push(m.lan); r.sans.push(m.san); // chess.history() plays the whole game again every time, far too slow for a question anybody may ask
   if (r.chess.isGameOver() && !r.scored) { r.scored = true; const side = c => ({ kind: r.seats[c].kind, name: r.seats[c].name, elo: r.seats[c].elo }); record(side('w'), side('b'), r.chess.isCheckmate() ? (r.chess.turn() === 'b' ? 1 : 0) : .5, r.lans.length); }
-  return m;
+  think(r); return m;
+}
+/** The mascot's turn: a short pause, then its move. Nothing happens for anybody else, or when the room has changed meanwhile */
+function think(r, pause = 600 + Math.random() * 700) {
+  const s = r.seats[r.chess.turn()], n = r.lans.length, no = r.game, here = () => rooms.get(r.code) === r && r.game === no && r.lans.length === n;
+  if (s.kind !== 'bot' || r.chess.isGameOver()) return;
+  setTimeout(async () => { if (here()) try { const m = await botMove(r.chess, s.elo); if (here()) { apply(r, m); wake(r); } } catch (e) { console.warn('mascot:', e.message); if (here()) think(r, 2000); } }, pause).unref();
 }
 
 export const has = code => rooms.has(code);
@@ -46,7 +53,7 @@ export const has = code => rooms.has(code);
 export const dump = () => [...rooms.values()].map(({ waiting, chess, sans, ...x }) => x);
 export function revive(x) { // the moves are played again, so a file that makes no sense is refused
   if (rooms.has(x.code) || !/^[A-Z2-9]{6}$/.test(x.code) || !x.key || Date.now() - x.seen > IDLE) throw Error('old or broken room'); const chess = new Chess(); for (const l of x.lans) chess.move({ from: l.slice(0, 2), to: l.slice(2, 4), promotion: l[4] });
-  taken.add(x.code); rooms.set(x.code, { ...x, chess, sans: chess.history(), waiting: new Set() });
+  const r = { ...x, chess, sans: chess.history(), waiting: new Set() }; taken.add(x.code); rooms.set(x.code, r); think(r); // a mascot that was thinking when the server stopped
 }
 
 // ---------- the browser's side
@@ -57,7 +64,7 @@ export function playerMove(r, move, count) {
   if (!ready(r)) throw new Refused(409, 'Not everybody sits yet');
   const done = r.lans;
   if (done.length === count + 1 && done.at(-1) === move) return playerView(r); // the same request sent twice
-  if (done.length !== count || r.seats[r.chess.turn()].kind === 'agent' || r.chess.isGameOver()) throw new Refused(409, 'Not your turn');
+  if (done.length !== count || r.seats[r.chess.turn()].kind !== 'person' || r.chess.isGameOver()) throw new Refused(409, 'Not your turn');
   apply(r, move); wake(r); return playerView(r);
 }
 /** A game to watch, live or again: names, moves and words, never a key or a seat. Only between agents and mascots */
