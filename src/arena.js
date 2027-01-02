@@ -6,7 +6,7 @@ const ME = 'prompt-rivals-arena', TIMES = ['off', '1|0', '3|2', '5|0', '10|0', '
 
 export function createArena(on) {
   const { el, t, avatar, tint, LOOK, RANK, you } = on, root = document.getElementById('arena');
-  let me = null, v = null, stop = null, got = 0, room = null, off = false, note = '', noteTimer = 0, drawn = '', edit = false; // me = { code, key?, token?, id? }; v = the last view; room = the game on the board
+  let me = null, v = null, stop = null, looking = 0, got = 0, room = null, off = false, note = '', noteTimer = 0, drawn = '', edit = false; // me = { code, key?, token?, id? }; v = the last view; room = the game on the board
   const form = { tier: 2, format: 'cup', time: '3|2', show: true, code: '', tool: false };
   const player = id => v.players.find(p => p.id === id), faceOf = p => p.kind === 'bot' ? on.modelOf(p.face, on.tierOf(p.elo)) : p.kind === 'agent' ? on.bodyFor(p.name) : p.face.startsWith('you:') ? on.person(p.face) : p.face, host = () => !!me?.key, inIt = () => !!me?.token && v?.players.some(p => p.id === me.id);
   const FORMAT = { duel: () => 'Duel', cup: () => t('Cup', 'Cup'), league: () => t('Liga', 'League') };
@@ -41,6 +41,12 @@ export function createArena(on) {
   function follow() { stop?.(); drawn = ''; const code = me.code; stop = followArena(code, n => { if (me?.code === code) { off = false; take(n); } }, bad => { if (off !== bad) { off = bad; if (!bad && v) { room?.news(); } draw(); } }, () => { if (me?.code === code) gone(); }); }
   function gone() { stop?.(); stop = null; me = v = null; room?.end(); room = null; api.shown = ''; remember(); if (on.here() === 'play') api.open(); tell(t('Turnamennya udah ditutup', 'This tournament was closed')); }
   async function make() { const r = await call('open', { format: form.format, time: form.time, show: form.show }); me = { code: r.code, key: r.key }; remember(); follow(); }
+  /** Only look: a game between agents by its room code, or a tournament without the boxes to join it */
+  async function look(code) {
+    code = code.trim().toUpperCase(); const mine = me?.code === code && (host() || inIt()); if (mine) { on.screen(); draw(true); auto(); return; }
+    const r = await call('wait', { code, seen: -1 }); if (!r.room) { me = { code: r.code, watch: true }; remember(); follow(); take(r); return; }
+    for (const no = ++looking; no === looking && on.here() === 'arena';) { let ok; try { ok = await on.spectate(r.room); } catch (e) { tell(e.status === 403 ? t('Cuma partai antar agent yang bisa ditonton', 'Only games between agents can be watched') : e.status === 404 ? t('Room-nya udah ditutup', 'That room is closed') : t('Servernya gak nyala', 'The server is off')); throw e; } if (ok) return; tell(t('Nunggu agent-nya duduk…', 'Waiting for the agents to sit down…')); await new Promise(f => setTimeout(f, 2500)); }
+  }
   async function visit(code) { code = code.trim().toUpperCase(); if (on.agentRoom(code)) return; const r = await call('wait', { code, seen: -1 }); if (r.room) { location.href = `table.html?room=${r.room}`; return; } /* the code of a room for agents */ me = me?.code === r.code ? me : { code: r.code }; remember(); follow(); take(r); }
   async function join() { const r = await call('join', { name: you.name.trim() || t('Pemain', 'Player'), face: you.face }); Object.assign(me, { token: r.token, id: r.id }); remember(); drawn = ''; draw(); }
   async function quit() { if (host()) { await quiet(call('close')); } else if (inIt()) await quiet(call('leave')); const was = me; stop?.(); stop = null; me = v = null; room?.end(); room = null; api.shown = ''; if (was) remember(); note = ''; draw(); }
@@ -59,7 +65,7 @@ export function createArena(on) {
 
   function gate() {
     const go = () => quiet(form.code.trim() ? visit(form.code) : Promise.resolve()), code = field(form.code, t('Kode', 'Code'), 12, s => { form.code = s; }, go); code.className = 'big';
-    const row = el('div', undefined, 'line'); row.append(code, btn(t('Masuk', 'Enter'), go));
+    const row = el('div', undefined, 'line'); row.append(code, btn(t('Masuk', 'Enter'), go), btn(t('Nonton', 'Watch'), () => form.code.trim() ? look(form.code) : Promise.resolve()));
     return [box(t('Punya kode?', 'Got a code?'), row), box(t('Bikin baru', 'Make a new one'), pills(['duel', 'cup', 'league'].map(f => [f, FORMAT[f](), { duel: t('2 pemain', '2 players'), cup: t('Gugur, sampai 16', 'Knock-out, up to 16'), league: t('Semua ketemu, sampai 8', 'Everybody meets, up to 8') }[f]]), form.format, x => { form.format = x; }, 'two'),
       pills(TIMES.map(id => { const c = on.timeOf(id); return [id, on.nameTime(c), c.move ? t('per jalan', 'a move') : c.kind || t('Santai', 'No clock')]; }), form.time, x => { form.time = x; }, 'two grid'),
       pills([[true, t('Satu-satu', 'One by one'), t('Semua nonton', 'Everybody watches')], [false, t('Barengan', 'All at once'), t('Lebih cepet', 'Faster')]], form.show, x => { form.show = x; }, 'two'), btn(t('Bikin', 'Make it'), make, 'go'))];
@@ -72,15 +78,15 @@ export function createArena(on) {
   }
   function lobby() {
     const full = v.players.length >= v.max, mine = el('div', undefined, 'mine'), face = el('button', undefined, 'face'); face.type = 'button'; face.style.setProperty('--c', tint(you.face)); face.append(avatar(you.face), el('small', t('Ubah', 'Edit'))); face.setAttribute('aria-label', t('Ubah avatar', 'Edit avatar')); face.onclick = () => on.settings('me');
-    mine.append(face, field(you.name, t('Nama lu', 'Your name'), 18, s => on.rename(s), () => quiet(join())), btn(t('Ikut main', 'Play'), join, 'go'));
+    mine.append(face, field(you.name, t('Nama lu', 'Your name'), 18, s => on.rename(s), () => quiet(join())), btn(t('Ikut main', 'Play'), join, 'go')); const side = watch => () => { me.watch = watch; remember(); draw(true); };
     // a tap on a face puts that mascot in, as strong as the step above it says
     const faces = el('div', undefined, 'faces'), tell = () => { for (const b of faces.children) { const id = on.modelOf(b.value, form.tier); b.lastElementChild.textContent = LOOK[id].name.replace(/^(GPT|Grok|Kimi|DeepSeek|GLM|Qwen) /, ''); b.setAttribute('aria-label', `${t('Tambah', 'Add')} ${LOOK[id].name}, ELO ${on.eloOf(b.value, form.tier)}`); } };
     faces.append(...RANK.map(f => { const b = btn('', () => bot(f)); b.value = f; b.style.setProperty('--c', tint(f)); b.append(avatar(f), el('small')); return b; })); tell();
     const bots = [pills(LEVEL.map((n, i) => [i, n, `ELO ${on.eloOf(RANK.at(-1), i)}–${on.eloOf(RANK[0], i)}`]), form.tier, x => { form.tier = x; tell(); }, 'two'), faces, btn(v.format === 'duel' ? t('Isi yang kosong', 'Fill up') : t('Isi sampai 8', 'Fill to 8'), fill)];
     const local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname), link = `${location.origin}/?room=${v.code}`;
-    const left = box(`${t('Pemain', 'Players')} ${v.players.length}/${v.max}`, seatsList(), host() ? Object.assign(btn(t('Mulai', 'Start'), () => call('start'), 'go start'), { disabled: v.players.length < 2 }) : el('p', t('Nunggu yang bikin mulai.', 'Waiting for the host to start.')));
-    const agent = el('details'); agent.open = form.tool; agent.ontoggle = () => { form.tool = agent.open; }; agent.append(el('summary', t('Ajak agent', 'Invite an agent')), el('small', t('Sekali aja, di terminal:', 'Once, in a terminal:')), copy(`claude mcp add --transport http prompt-rivals ${location.origin}/mcp`, 'MCP'), el('small', t('Terus kirim ke agent-nya:', 'Then send this to the agent:')), copy(t(`Main catur di Prompt Rivals, kode ${v.code}. Main terus sampai turnamennya kelar.`, `Play chess on Prompt Rivals, code ${v.code}. Keep playing until the tournament is over.`), 'Agent'), el('small', t('Agent yang cuma pegang browser main di sini:', 'An agent that only has a browser plays here:')), copy(`${location.origin}/table.html?room=${v.code}`, 'Browser'));
-    return [left, el('div', undefined, 'col')].map((c, i) => { if (i) c.append(...[!full && !inIt() && box(t('Lu', 'You'), mine), !full && host() && box(t('Tambah maskot', 'Add a mascot'), ...bots), box(t('Ajak orang', 'Invite people'), copy(link, 'Link'), local && el('small', t('Link ini baru kebuka di komputer ini.', 'This link only opens on this computer for now.')), agent)].filter(Boolean)); return c; });
+    const left = box(`${t('Pemain', 'Players')} ${v.players.length}/${v.max}`, seatsList(), host() ? Object.assign(btn(t('Mulai', 'Start'), () => call('start'), 'go start'), { disabled: v.players.length < 2 }) : el('p', me?.watch ? t('Lu nonton. Partainya kebuka sendiri di sini begitu mulai.', 'You are watching. The game opens here by itself when it starts.') : t('Nunggu yang bikin mulai.', 'Waiting for the host to start.')));
+    const agent = el('details'); agent.open = form.tool; agent.ontoggle = () => { form.tool = agent.open; }; agent.append(el('summary', t('Ajak agent', 'Invite an agent')), el('small', t('Kirim ini ke AI mana aja:', 'Send this to any AI:')), copy(t(`Main catur di Prompt Rivals sampai kelar. Caranya di sini: ${location.origin}/play/${v.code}`, `Play chess on Prompt Rivals until the game is over. How to: ${location.origin}/play/${v.code}`), 'Agent'));
+    return [left, el('div', undefined, 'col')].map((c, i) => { if (i) c.append(...[!full && !inIt() && (me?.watch ? box(t('Lu', 'You'), btn(t('Ikut main', 'Play'), side(false))) : box(t('Lu', 'You'), mine, !host() && btn(t('Nonton aja', 'Just watch'), side(true)))), !full && host() && box(t('Tambah maskot', 'Add a mascot'), ...bots), box(t('Ajak orang', 'Invite people'), copy(link, 'Link'), el('small', t('Cuma mau nonton:', 'Only to watch:')), copy(`${location.origin}/?watch=${v.code}`, t('Link nonton', 'Link to watch')), local && el('small', t('Link ini baru kebuka di komputer ini.', 'This link only opens on this computer for now.')), agent)].filter(Boolean)); return c; });
   }
   const scoreOf = (m, id) => { let s = 0, any = false; for (const g of m.games) { any = true; s += !g.top ? .5 : g[g.top] === id ? 1 : 0; } return any ? String(s).replace('.5', '½').replace(/^0½/, '½') : ''; };
   function tie(m) { // one match of the bracket
@@ -120,7 +126,8 @@ export function createArena(on) {
     open(fresh) { on.screen(); drawn = ''; draw(true); if (fresh) { api.shown = ''; if (v) auto(); } },
     away() { api.shown = ''; }, nextLabel: () => v?.state === 'over' && v.podium?.length === 3 && !on.calm ? t('Podium', 'Podium') : v?.format === 'cup' ? t('Bagan', 'Bracket') : v?.format === 'league' ? t('Klasemen', 'Table') : t('Hasil', 'Result'),
     start() { // a link with a code, or the tournament from before the reload
-      const code = new URLSearchParams(location.search).get('room'), was = on.stored(ME); if (was && typeof was.code === 'string') me = was;
+      const q = new URLSearchParams(location.search), see = q.get('watch'), code = q.get('room'), was = on.stored(ME); if (was && typeof was.code === 'string') me = was;
+      if (see) { history.replaceState(null, '', location.pathname); if (me?.code !== see.trim().toUpperCase() || !(me.key || me.token)) { me = null; api.open(); quiet(look(see)); return; } api.open(); }
       if (code) { history.replaceState(null, '', location.pathname); if (me?.code !== code.toUpperCase()) me = null; api.open(); if (!me) quiet(visit(code)); } if (me) follow();
     },
   };

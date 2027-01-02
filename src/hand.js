@@ -15,7 +15,7 @@ export function createHand({ box, el, t, stored, keep }) {
   const at = code => !!code && me?.code === code;
   async function play(m) {
     if (busy || !legal) return; const say = parts().say; if (m && say.length < LEAST) { if (!parts().move) line.value = `${m.san}: ${say}`; note.textContent = say ? t(`Kependekan, minimal ${LEAST} huruf. Dua kalimat: balikin omongan dia, terus arti langkah lu.`, `Too short, at least ${LEAST} characters. Two sentences: turn their words around, then what your move does.`) : t('Omongin dulu sesuatu, baru jalan.', 'Say something first, then play.'); line.focus(); return; } if (!m) { const x = legal.at(-1).san; note.textContent = t(`Mulai dari langkah yang bisa, terus titik dua, terus omongannya. Contoh: ${x}: omongan lu`, `Start with a possible move, then a colon, then your line. Example: ${x}: your line`); return; }
-    busy = go.disabled = true; note.textContent = ''; try { await tool('play_move', { seat: me.seat, move: m.lan, say }); line.value = ''; } catch (e) { note.textContent = e.message; } busy = go.disabled = false;
+    busy = go.disabled = true; note.textContent = ''; try { await tool('play_move', { seat: me.seat, move: m.lan, say, seconds: 0 }); line.value = ''; } catch (e) { note.textContent = e.message; } busy = go.disabled = false;
   }
   form.onsubmit = e => { e.preventDefault(); if (legal) play(parts().move); };
   return {

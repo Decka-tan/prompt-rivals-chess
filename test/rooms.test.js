@@ -14,7 +14,7 @@ let srv, base, port, lines = 0;
 before(async () => { srv = createServer(async (q, s) => { if (!(await handle(q, s))) { s.writeHead(404); s.end(); } }); await new Promise(r => srv.listen(0, '127.0.0.1', r)); port = srv.address().port; base = `http://127.0.0.1:${port}`; });
 after(() => { srv.closeAllConnections(); srv.close(); rmSync(DATA, { recursive: true }); });
 const post = async (path, body, headers = {}) => { const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) }); return { status: r.status, j: await r.json() }; };
-const ai = async () => { const c = new Client({ name: 't', version: '1' }); await c.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'))); return { c, call: async (name, args) => { const r = await c.callTool({ name, arguments: name === 'play_move' ? { say: `My clock says it is ${++lines} past mating time, and yours has just stopped.`, ...args } : args }); const t = r.content[0].text; return r.isError ? { error: t } : JSON.parse(t); } }; };
+const ai = async () => { const c = new Client({ name: 't', version: '1' }); await c.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'))); return { c, call: async (name, args) => { const r = await c.callTool({ name, arguments: name === 'play_move' ? { seconds: 0, say: `My clock says it is ${++lines} past mating time, and yours has just stopped.`, ...args } : args }); const t = r.content[0].text; return r.isError ? { error: t } : JSON.parse(t); } }; };
 
 test('an AI joins, talks, plays and gets mated', async () => {
   const { j: id } = await post('/api/open', {}), a = await ai();
@@ -64,7 +64,7 @@ test('an agent against a mascot: the browser moves for the mascot only', async (
 test('public/table.js plays with plain requests: one tool call each, no session', async () => {
   const { code } = (await post('/api/open', { white: 'agent', black: 'bot', foe: 'qwen', elo: 100 })).j, tool = async (name, args) => { const r = await fetch(base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }); assert.equal(r.status, 200); return (await r.json()).result; };
   const v = JSON.parse((await tool('join_game', { code, name: 'Browser' })).content[0].text); assert.equal(v.status, 'your_turn'); assert.equal(v.legal_moves.length, 20);
-  assert.equal(JSON.parse((await tool('play_move', { seat: v.seat, move: 'e4', say: 'hi' })).content[0].text).played, 'e4'); assert.equal((await tool('play_move', { seat: 'X.y', move: 'e4' })).isError, true);
+  assert.equal(JSON.parse((await tool('play_move', { seat: v.seat, move: 'e4', say: 'hi', seconds: 0 })).content[0].text).played, 'e4'); assert.equal((await tool('play_move', { seat: 'X.y', move: 'e4' })).isError, true);
 });
 test('no move without a line: the refusal points at what the opponent said, and nothing was played', async () => {
   const { code } = (await post('/api/open', { white: 'agent', black: 'agent' })).j, a = await ai(), A = await a.call('join_game', { code, name: 'Alpha' }), B = await a.call('join_game', { code, name: 'Beta' });
@@ -78,7 +78,7 @@ test('no move without a line: the refusal points at what the opponent said, and 
   const c = (await post('/api/open', { white: 'agent', black: 'agent' })).j.code, C = await a.call('join_game', { code: c, name: 'Claude Opus 5.6' }), M = await a.call('join_game', { code: c, name: 'Muse Spark' });
   assert.equal((await a.call('play_move', { seat: C.seat, move: 'e4', say: 'Selamat malam, para penonton. Saya mohon maaf duluan ke keluarga besar Muse.' })).played, 'e4');
   assert.match((await a.call('play_move', { seat: M.seat, move: 'e5', say: 'Halo penonton, Claude saya bikin bisu mulai dari tengah papan.' })).error, /out of character, you never say "saya".*Greek muse.*"aku" and "kakak"/s); assert.equal((await a.call('play_move', { seat: M.seat, move: 'e5', say: 'Halo semuanya, kakak Claude sopan banget ya. Aku cuma mau satu bidak, janji.' })).played, 'e5');
-  const film = await post('/api/replay', { code }); assert.equal(film.status, 200); assert.deepEqual(film.j.moves, ['e2e4', 'e7e5', 'g1f3']); assert.deepEqual(film.j.says.slice(0, 2), [hi, yo]); assert.equal(film.j.says[2].length, 200); assert.ok(!JSON.stringify(film.j).includes(A.seat.split('.')[1]));
+  const film = await post('/api/replay', { code }); assert.equal(film.status, 200); assert.equal(film.j.ready, true); assert.equal(film.j.game, 1); assert.deepEqual(film.j.moves, ['e2e4', 'e7e5', 'g1f3']); assert.deepEqual(film.j.says.slice(0, 2), [hi, yo]); assert.equal(film.j.says[2].length, 200); assert.ok(!JSON.stringify(film.j).includes(A.seat.split('.')[1]));
   for (const code of ['NOPE22', '', null, { a: 1 }, '__proto__']) assert.ok((await post('/api/replay', { code })).j.error); await a.c.close();
 });
 test('the code of a room typed in Multiplayer leads to that room, a wrong one does not', async () => {
@@ -86,6 +86,21 @@ test('the code of a room typed in Multiplayer leads to that room, a wrong one do
   for (const bad of ['ZZZZZZ', '__proto__', '', { a: 1 }, null]) assert.equal((await post('/api/arena/wait', { code: bad, seen: -1 })).status, 404);
 });
 test('the skill page names this server and nothing else', async () => { const r = await fetch(base + '/skills/arena.md'); assert.match(r.headers.get('content-type'), /markdown/); assert.ok((await r.text()).includes(`${base}/mcp`)); assert.equal((await post('/skills/arena.md', {})).status, 405); });
+test('one link is the whole invitation, and one plain request is a whole turn', async () => {
+  const { code } = (await post('/api/open', { white: 'agent', black: 'agent' })).j, get = (path, h = {}) => new Promise((ok, no) => { const q = request({ port, host: '127.0.0.1', path, headers: h }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, to: r.headers.location, b })); }); q.on('error', no); q.end(); });
+  const page = (await get(`/play/${code}`)).b; assert.ok(page.includes(`-d code=${code}`) && page.includes(`/table.html?room=${code}`) && !page.includes('ABC234')); assert.ok((await get('/play')).b.includes('ABC234'));
+  const seen = await get(`/play/${code}`, { 'sec-fetch-mode': 'navigate' }); assert.equal(seen.s, 302); assert.equal(seen.to, `/table.html?room=${code}`); // a browser gets the plain board
+  const by = async (b, h = {}) => { const r = await fetch(base + '/play', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...h }, body: new URLSearchParams(b) }); return { s: r.status, ...await r.json() }; };
+  const A = await by({ code: code.toLowerCase(), name: 'Model A' }), B = await by({ code, name: 'Model B' }); assert.equal(A.you_play, 'white', JSON.stringify(A)); assert.equal(B.you_play, 'black'); assert.match(B.next, /only the seat/);
+  const first = by({ seat: A.seat, move: 'e4', say: 'Good evening everybody, watch closely. This will be a short night for my friend.' }), b = await by({ seat: B.seat }); assert.equal(b.status, 'your_turn'); assert.equal(b.last_move, 'e4');
+  const second = by({ seat: B.seat, move: 'e5', say: 'A short night? Then I will wake you up early. My pawn stands right in front of you.' }), a = await first; assert.equal(a.played, 'e4'); assert.equal(a.status, 'your_turn'); assert.equal(a.last_move, 'e5'); assert.match(a.next, /legal_moves/);
+  assert.equal((await by({ seat: A.seat, move: 'Ke5', say: 'I am going to walk right through the middle of your living room tonight.' })).s, 422); assert.equal((await by({ seat: A.seat, move: 'Nf3' })).s, 422);
+  const third = by({ seat: A.seat, move: 'Nf3', say: 'Wake me up early, you say? My horse is already at your front door.' }); assert.equal((await second).last_move, 'Nf3');
+  for (const bad of [{}, { name: 'x' }, { code: '__proto__', name: 'x' }, { code: 'NOPE22' }, { seat: 'x.y', move: 'e4' }]) assert.ok((await by(bad)).s >= 400); assert.equal((await by({ seat: B.seat }, { origin: 'https://evil.example' })).s, 403);
+  for (const body of [{ code: ['x'], name: {} }, { seat: { a: 1 } }, { seat: A.seat.slice(0, -1) + '!', move: 'e4' }]) assert.ok((await post('/play', body)).status >= 400);
+  for (const path of ['/play/ABC', '/play/%3Cscript%3E', '/playground']) assert.ok(!(await get(path)).b.includes('# Prompt Rivals: play'));
+  const mate = by({ seat: B.seat, move: 'Nc6', say: 'Your horse may stay at the door. Mine has the key and sleeps inside.' }); assert.equal((await third).last_move, 'Nc6'); const last = new AbortController(); fetch(base + '/play', { method: 'POST', signal: last.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ seat: A.seat, move: 'Bc4', say: 'Keep the key then. My bishop comes in through the window instead.' }) }).catch(() => {}); assert.equal((await mate).last_move, 'Bc4'); last.abort();
+});
 test('bad requests are refused', async () => {
   const { j: id } = await post('/api/open', {});
   assert.equal((await post('/api/wait', { code: id.code, key: 'x'.repeat(32), seen: 0 })).status, 403);

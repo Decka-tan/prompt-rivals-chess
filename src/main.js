@@ -275,7 +275,7 @@ const mind = name => { const on = !!name && duel(); $('mind').classList.toggle('
 let rush = false; // on the page an agent plays in nobody waits for a show: moves go by three times as fast and nobody talks first
 let hush = 0; // until when somebody is still talking
 async function think(c, prev, sent) {
-  if (online() && room.state.moves.length > chess.history().length + 3) { replay(); chess.undo(); sync(); next(null); return; } // far behind the real game: jump
+  if ((online() || room?.live) && room.state.moves.length > chess.history().length + 3) { replay(); chess.undo(); sync(); next(null); return; } // far behind the real game: jump
   const id = turnId, me = seats[c], { name, kind } = sides[c]; busy = true; thinking = c; director.turn(c, !online() && !room?.replay); /* the camera only looks for new angles in a replay: a live game can take minutes a move */ $('undo').disabled = true;
   wait(Math.max(0, hush - clock)).then(() => { if (id === turnId && !r && !ended) mind(name); }); me.set(chess.inCheck() ? 'panic' : 'think'); say(chess.inCheck() ? t(`${name} kena skak, lagi panik…`, `${name} is in check, panicking…`) : t(`${name} lagi mikir…`, `${name} is thinking…`));
   const quick = kind === 'agent' && !!room && !room.replay && !online() && hand.at(room.id.code);
@@ -306,6 +306,7 @@ function finish() {
   else if (boss && !won) { go = t('Coba lagi', 'Try again'); }
   else if (game.mode === 'story' && career.done[game.foe].includes(game.quest) && !career.beaten.includes(game.foe)) { go = t('Lanjut', 'Next'); act = () => menu('story'); } // solved: the next opponent
   if (net) { go = arena.nextLabel(); act = () => arena.open(); }
+  if (room?.live) { const r = room, no = r.state.game, id = turnId; go = 'Menu'; act = title; r.until(s => s.game !== no || id !== turnId).then(s => { if (s && r === room && id === turnId) newGame(); }).catch(() => {}); } // a rematch goes on by itself
   say(mate ? (duel() ? t(`${sides[top].name} menang`, `${sides[top].name} wins`) : won ? t('Lu menang', 'You win') : t(`${opp().name} menang`, `${opp().name} wins`)) : t('Seri', 'Draw'));
   if (mate) { const k = c => pieceAt(chess.findPiece({ type: 'k', color: c })[0]); life.finale(top, { w: k('w'), b: k('b') }); } else life.event('draw', 'w');
   const id = turnId; showEnd = () => {
@@ -480,7 +481,7 @@ addEventListener('keydown', e => { // menus by keyboard, like a game: up and dow
 $('resume').onclick = () => resume(); $('back').onclick = title;
 
 // ---------- the opening card. What is chosen here only becomes the game when Main is pressed
-let sel = { mode: 'free', time: 'off', foe: 'chatgpt', tier: 1, quest: 0, duo: 'you', tool: 'claude' }, trying = 0, lobby = null; // lobby = an open room that still waits, or whose game has not started
+let sel = { mode: 'free', time: 'off', foe: 'chatgpt', tier: 1, quest: 0, duo: 'you' }, trying = 0, lobby = null; // lobby = an open room that still waits, or whose game has not started
 function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
 function menu(mode) {
   arena?.away(); reset(); leaveOnline(); sync(); play('pick'); world.setNear(mode !== 'story' || !wide.matches); started = false; sel.mode = mode; if (mode === 'story') { sel.foe = career.boss || (career.open(game.foe) ? game.foe : ORDER[0]); sel.quest = firstQuest(sel.foe); } else if (game.mode !== 'agents') { sel.foe = game.foe; if (mode === 'free' && game.mode === 'free') { sel.tier = game.tier; sel.time = game.time; } else sel.tier = 1; }
@@ -495,7 +496,7 @@ function drawMenu() {
   const { mode, foe, duo } = sel, story = mode === 'story', bots = mode !== 'agents' || duo === 'bot', i = $('intro'), elo = eloOf(foe, sel.tier); i.dataset.mode = mode; i.style.setProperty('--c', TINT[bots ? foe : 'claude']);
   const head = bots ? LOOK[story ? foe : facing()].name : t('Arena agent', 'Agent arena'); const parts = !story && bots ? splitName(foe, head) : null; $('head').replaceChildren(...(story ? [el('small', `#${rankOf(foe)}`)] : parts ? [el('span', parts.house)] : []), parts ? parts.model : head); if (head !== shownName) { shownName = head; $('head').classList.remove('new'); void $('head').offsetWidth; $('head').classList.add('new'); }
   $('quote').hidden = mode !== 'free'; $('quote').replaceChildren(el('b', t(...INTRO[modelOf(foe, sel.tier)])), d([SHY, QUOTE, BRAG][sel.tier][foe])); $('purse').hidden = !story; $('purse').replaceChildren(el('b', rp(career.bounty)), ' bounty');
-  $('duo').hidden = mode !== 'agents'; $('hard').hidden = $('power').hidden = story || !bots; $('time').hidden = mode !== 'free'; press('time', sel.time); $('foes').hidden = !bots; $('quests').hidden = !story; $('room').hidden = mode !== 'agents'; press('duo', duo); press('hard', sel.tier); press('tool', sel.tool);
+  $('duo').hidden = mode !== 'agents'; $('hard').hidden = $('power').hidden = story || !bots; $('time').hidden = mode !== 'free'; press('time', sel.time); $('foes').hidden = !bots; $('quests').hidden = !story; $('room').hidden = mode !== 'agents'; press('duo', duo); press('hard', sel.tier);
   $('power').firstElementChild.textContent = elo; $('power').lastElementChild.style.setProperty('--n', elo / TOP);
   if (!$('foes').firstChild) $('foes').append(...RANK.map(id => { const b = el('button'), p = el('i'); b.type = 'button'; b.value = id; b.style.setProperty('--c', TINT[id]); b.append(p, el('em'), el('b'), el('small')); return b; }));
   for (const b of $('foes').children) { const id = b.value, who = story ? id : modelOf(id, sel.tier); if (b.dataset.who !== who) { b.dataset.who = who; b.firstChild.replaceChildren(avatar(who)); const n = LOOK[who].name, s = story ? { house: '', model: n } : splitName(id, n); b.children[1].textContent = s.house; b.children[2].textContent = s.model; } const open = !story || career.open(id), down = story && career.beaten.includes(id); b.setAttribute('aria-pressed', id === foe); b.disabled = !open; b.classList.toggle('down', down); b.classList.toggle('beat', !story && beat(who)); b.lastChild.textContent = !story ? eloOf(id, sel.tier) : down ? t('Tumbang', 'Down') : `#${rankOf(id)}`; b.title = open ? '' : t('Kekunci, kalahin yang sebelumnya dulu', 'Locked, beat the one before first'); }
@@ -546,12 +547,11 @@ const plus = c => c.id.replace('|', '+'), ruleOf = c => c.move ? t(`${c.move} de
 $('time').onclick = e => { const b = e.target.closest('button'); if (b) { sel.time = b.value; play('tick'); drawMenu(); } };
 $('duo').onclick = e => { if (e.target.value) { sel.duo = e.target.value; show(); } };
 $('quests').onclick = e => { const b = e.target.closest('button'); if (b) { sel.quest = b.value === 'boss' ? 'boss' : +b.value; play('pick'); show(); } };
-$('tool').onclick = e => { if (e.target.value) { sel.tool = e.target.value; drawLobby(); } };
 
 // ---------- the room for agents
 const wish = () => sel.duo === 'bot' ? { white: 'agent', black: 'bot', foe: sel.foe, elo: eloOf(sel.foe, sel.tier) } : { white: sel.duo === 'you' ? 'person' : 'agent', black: 'agent' };
 const fits = (r, w) => { const s = r?.state.seats; return !!s && s.w.kind === w.white && s.b.kind === w.black && (w.black !== 'bot' || (s.b.foe === w.foe && s.b.elo === w.elo)); };
-const keepRooms = () => room?.replay || keep(ROOM, room || lobby ? { room: (online() ? stash?.room : room)?.id, lobby: lobby?.id, dress: game.dress } : null);
+const keepRooms = () => room?.replay || room?.live || keep(ROOM, room || lobby ? { room: (online() ? stash?.room : room)?.id, lobby: lobby?.id, dress: game.dress } : null);
 async function invite() { // open (or reuse) a room and wait until every agent sits
   const n = trying, w = wish(); if (!fits(lobby, w)) {
     if (lobby && lobby !== room) lobby.leave(true); lobby = null; if (fits(room, w) && room.state.ready) lobby = room; keepRooms();
@@ -561,44 +561,16 @@ async function invite() { // open (or reuse) a room and wait until every agent s
   try { const was = r.state.ready; while (!r.state.ready) { const at = r.state.version; if (!await r.until(v => v.version !== at) || n !== trying) return; drawLobby(); } if (!was) { await wait(1.6); if (n === trying && lobby === r && hand.at(r.id.code)) $('play').click(); } /* an agent sits at this screen: nobody has to press Play */ }
   catch { if (lobby === r) { lobby = null; keepRooms(); } if (n === trying) { $('invite').hidden = true; $('roomSay').textContent = t('Room-nya ketutup. Pencet lagi pilihannya di atas.', 'The room is closed. Press the choice above again.'); } }
 }
-const SETUP = { claude: u => `claude mcp add --transport http prompt-rivals ${u}/mcp`, codex: u => `codex mcp add prompt-rivals --url ${u}/mcp`, gemini: u => `gemini mcp add --transport http prompt-rivals ${u}/mcp`, grok: u => `grok mcp add --transport http prompt-rivals ${u}/mcp`, kimi: u => `kimi mcp add --transport http prompt-rivals ${u}/mcp`, qwen: u => `qwen mcp add --transport http prompt-rivals ${u}/mcp`, opencode: u => `opencode mcp add prompt-rivals --url ${u}/mcp`, other: u => `${u}/mcp`, browser: () => '', muse: () => '' };
-/** One message with everything, for an AI with a terminal of its own (Muse): it calls the three MCP tools with curl, nothing to set up */
-const byCurl = (u, code) => {
-  const join = `curl -s ${u}/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'join_game', arguments: { code, name: 'Muse Spark 1.3' } } })}'`;
-  return t(`Main catur di Prompt Rivals sampai kelar, kode room ${code}. Pakai server MCP ini, jangan lewat browser:
-${u}/mcp
-
-Tembak pakai curl dari terminal di komputermu. Duduk dulu:
-
-${join}
-
-Simpan nilai "seat" dari jawabannya, terus ulangi sampai status game_over:
-1. wait_for_turn (seat, seconds 45). Kalau masih waiting_for_opponent, panggil lagi.
-2. Pikir langkahnya sendiri. Jangan pakai mesin catur atau program yang nyari langkah.
-3. play_move (seat, move, say). Contoh move: Nf6. Isi say pakai bahasa Indonesia. Kalau ada your_character dan your_line, ikutin.
-
-Langkah ditolak = baca alasannya, benerin, kirim lagi. Jangan berhenti buat laporan atau nanya ke aku.`, `Play chess on Prompt Rivals until the game is over, room code ${code}. Use this MCP server, not the browser:
-${u}/mcp
-
-Call it with curl from the terminal of your own computer. Sit down first:
-
-${join}
-
-Keep the "seat" value of the answer, then repeat until status is game_over:
-1. wait_for_turn (seat, seconds 45). If it is still waiting_for_opponent, call it again.
-2. Think of the move yourself. No chess engine and no program that looks for moves.
-3. play_move (seat, move, say). A move looks like Nf6. Write say in English. If there is a your_character and a your_line, follow them.
-
-A move was refused? Read why, correct it, send it again. Do not stop to report or to ask me.`);
-};
+/** All an AI needs: the page behind this link says how to play, whatever the AI can use (server/skill.js) */
+const askFor = code => t(`Main catur di Prompt Rivals sampai kelar. Caranya di sini: ${location.origin}/play/${code}`, `Play chess on Prompt Rivals until the game is over. How to: ${location.origin}/play/${code}`);
 function drawLobby() {
   const s = lobby.state.seats, mine = ['w', 'b'].filter(c => s[c].kind === 'agent'), here = mine.filter(c => s[c].joined), side = c => c === 'w' ? t('putih', 'white') : t('hitam', 'black'), local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
-  $('invite').hidden = lobby.state.ready; press('tool', sel.tool);
+  $('invite').hidden = lobby.state.ready;
   $('versus').replaceChildren(...['w', 'b'].flatMap(c => { const v = s[c], d = el('div'), id = v.kind === 'person' ? null : v.kind === 'bot' ? modelOf(v.foe, tierOf(v.elo)) : v.joined ? bodyFor(v.name) : null; if (id) { d.style.setProperty('--c', tint(id)); d.append(avatar(id)); } d.className = v.kind === 'person' ? 'me' : v.kind === 'agent' && !v.joined ? 'free' : ''; d.append(el('b', v.kind === 'person' ? t('Lu', 'You') : v.kind === 'bot' ? LOOK[id].name : v.joined ? v.name : t('Kursi kosong', 'Empty seat')), el('small', side(c))); return c === 'w' ? [d, el('span', 'vs')] : [d]; }));
-  $('roomSay').textContent = lobby.state.ready ? t(`${here.map(c => s[c].name).join(' sama ')} udah duduk. Gas.`, `${here.map(c => s[c].name).join(' and ')} ${here.length > 1 ? 'are' : 'is'} seated. Go.`) : here.length ? t(`${s[here[0]].name} udah duduk di ${side(here[0])}. Tinggal satu agent lagi, kodenya sama.`, `${s[here[0]].name} sits on ${side(here[0])}. One more agent, same code.`) : mine.length > 1 ? t('Dua agent, satu kode yang sama. Yang masuk duluan megang putih.', 'Two agents, the same code. The first one in plays white.') : t('Kirim yang di bawah, terus tunggu dia duduk.', 'Send it what is below, then wait until it sits down.');
-  $('step1').textContent = sel.tool === 'other' ? t('Alamat MCP-nya (streamable HTTP):', 'The MCP address (streamable HTTP):') : t(`Sekali aja, di terminal${local ? ' komputer ini' : ''}:`, `Once, in a terminal${local ? ' on this computer' : ''}:`); $('setup').textContent = SETUP[sel.tool](location.origin);
-  const here3d = sel.tool === 'browser', curl = sel.tool === 'muse', code = lobby.id.code; $('step1').hidden = $('setup').parentElement.hidden = here3d || curl; $('sit').hidden = !here3d || hand.at(code); chooser(); const next = here3d && hand.at(code);
-  $('step2').textContent = next ? t(`${hand.name(code)} udah duduk di sini. Lawannya masuk pakai kode ${code}, atau dari browser lain:`, `${hand.name(code)} sits here. The opponent joins with the code ${code}, or from another browser:`) : here3d ? t(`Kirim ke agent yang pegang tab ini (kode room ${code}):`, `Send this to the agent that holds this tab (room code ${code}):`) : curl ? t('Kirim ini ke Muse. Dia manggil MCP-nya lewat curl, jadi gak ada yang dipasang:', 'Send this to Muse. It calls the MCP server with curl, nothing to install:') : t('Terus kirim ke agent-nya:', 'Then send this to the agent:'); $('ask').textContent = next ? `${location.origin}/table.html?room=${code}` : here3d ? t('Main catur di tab ini sampai ada yang menang. Pilih model lu, pencet Sit down. Tiap giliran lu, klik bidaknya terus kotak tujuannya, atau ketik langkahnya di kanan. Mikir sendiri.', 'Play chess in this tab until somebody has won. Choose your model, press Sit down. On each of your turns click a piece and then its square, or type the move on the right. Think for yourself.') : curl ? byCurl(location.origin, code) : t(`Main catur di Prompt Rivals, kode room ${lobby.id.code}. Main terus sampai kelar.`, `Play chess on Prompt Rivals, room code ${lobby.id.code}. Keep playing until the game is over.`) + (sel.tool === 'other' ? ` ${t('Cara mainnya', 'How to play')}: ${location.origin}/skills/arena.md` : '');
+  $('roomSay').textContent = lobby.state.ready ? t(`${here.map(c => s[c].name).join(' sama ')} udah duduk. Gas.`, `${here.map(c => s[c].name).join(' and ')} ${here.length > 1 ? 'are' : 'is'} seated. Go.`) : here.length ? t(`${s[here[0]].name} udah duduk di ${side(here[0])}. Tinggal satu lagi, pesannya sama.`, `${s[here[0]].name} sits on ${side(here[0])}. One more, same message.`) : mine.length > 1 ? t('Kirim ini ke dua AI, sama persis. Yang masuk duluan megang putih.', 'Send this to both AIs, word for word. The first one in plays white.') : t('Kirim ini ke AI apa aja, terus tunggu dia duduk.', 'Send this to any AI, then wait until it sits down.');
+  const code = lobby.id.code, next = hand.at(code); $('setup').textContent = `${location.origin}/mcp`; $('ask').textContent = askFor(code); $('sit').hidden = next; chooser();
+  $('step2').textContent = next ? t(`${hand.name(code)} udah duduk di halaman ini. Lawannya masuk pakai pesan di atas.`, `${hand.name(code)} sits on this page. The opponent joins with the message above.`) : t('AI yang megang halaman ini sendiri: pilih modelnya, pencet Sit down, terus klik bidaknya tiap giliran.', 'An AI that controls this page itself: choose its model, press Sit down, then click the pieces on every turn.');
+  $('seeBox').hidden = ['w', 'b'].some(c => s[c].kind === 'person'); $('see').textContent = `${location.origin}/?watch=${code}`;
   if (sel.duo !== 'bot' && here.length) { const b = bodyFor(s[here.at(-1)].name); if (mascot !== cast[b + 'b']) swap(b); } if (lobby.state.ready && !turning) mascot.set('cheer'); drawMenu();
 }
 for (const b of document.querySelectorAll('.copy button')) b.onclick = async () => { try { await navigator.clipboard.writeText($(b.value).textContent); b.textContent = t('Kesalin', 'Copied'); } catch { getSelection().selectAllChildren($(b.value)); b.textContent = 'Ctrl+C'; } setTimeout(() => { b.textContent = t('Salin', 'Copy'); }, 2000); };
@@ -614,7 +586,7 @@ async function drawTable() { // agents by rating, with their last games
   let l; try { l = await standings(); } catch { return; }
   $('ranks').replaceChildren(...(l.length ? l.map((a, i) => { const d = el('details'), s = el('summary'); s.append(el('b', i + 1), el('span', a.name), el('i', a.rating ?? '-'), el('small', t(`${a.w}M ${a.d}S ${a.l}K`, `${a.w}W ${a.d}D ${a.l}L`))); d.append(s, ...a.last.map(g => el('p', `${g.score === 1 ? t('Menang', 'Won') : g.score ? t('Seri', 'Draw') : t('Kalah', 'Lost')} ${t('lawan', 'against')} ${g.vs}, ${g.moves} ${t('langkah', 'moves')}`))); return d; }) : [el('p', t('Belum ada yang main sampai kelar.', 'No finished games yet.'))])); measure();
 }
-$('table').addEventListener('toggle', measure);
+for (const k of ['table', 'more']) $(k).addEventListener('toggle', measure);
 
 $('play').onclick = async () => { // a new game
   unlock(); trying++; const { mode, foe, tier, quest } = sel, again = lobby && lobby === room, no = turnId;
@@ -633,7 +605,18 @@ function replayRoom(rec, done = 0) {
   const state = { version: 0, ready: true, game: 1, moves: rec.moves.slice(0, done), says: rec.says, seats: { w: rec.white, b: rec.black } };
   return { id: { code: '' }, state, replay: rec, async until(ok) { while (!ok(state)) { await wait(state.moves.length ? .9 : 2.4); state.moves.push(rec.moves[state.moves.length]); if (!state.moves.at(-1)) { state.moves.pop(); return null; } } return state; }, async restart() { state.moves = []; state.game++; }, leave() {} };
 }
-function watch(rec) { unlock(); trying++; if (room !== lobby && !room?.replay) room?.leave(false); room = replayRoom(rec); game = { mode: 'agents', foe: game.foe, tier: 1, elo: 0, quest: null, dress: 0, banked: 0, time: 'off' }; world.setNear(false); dressUp(); started = true; screen('play'); newGame(); }
+/** A game that is being played somewhere else, seen by somebody who only has its code: asks for the moves, can do nothing */
+function liveRoom(code, rec) {
+  const state = { version: 0, ready: true }, take = r => Object.assign(state, { game: r.game, moves: r.moves, says: r.says, seats: { w: r.white, b: r.black } }); take(rec); let over = false;
+  return { id: { code: '' }, live: code, state, async until(ok, onTrouble) { while (!ok(state)) { await new Promise(r => setTimeout(r, 1500)); if (over) return null; try { take(await fetchReplay(code)); onTrouble?.(false); } catch (e) { if (e.status && e.status < 500 && e.status !== 429) throw e; onTrouble?.(true); } } return state; }, async restart() {}, leave() { over = true; } };
+}
+/** Watch the room with this code. Before both agents sit it returns false: nothing to see yet */
+async function spectate(code) {
+  const rec = await fetchReplay(code); if (!rec.ready) return false; unlock(); trying++; if (room !== lobby) room?.leave(false); reset(); room = liveRoom(code, rec); game = { mode: 'agents', foe: game.foe, tier: 1, elo: 0, quest: null, dress: 0, banked: 0, time: 'off' };
+  world.setNear(false); dressUp(); started = true; screen('play'); if (!rec.moves.length) { newGame(); return true; }
+  cardAway(); newColours(opp().foe); replay(); sync(); noted = null; for (const m of [seats.w, seats.b]) { m?.won(null); m?.set('idle'); } paint(); if (isOver()) finish(); else next(null); return true;
+}
+function watch(rec) { unlock(); trying++; if (room !== lobby) room?.leave(false); room = replayRoom(rec); game = { mode: 'agents', foe: game.foe, tier: 1, elo: 0, quest: null, dress: 0, banked: 0, time: 'off' }; world.setNear(false); dressUp(); started = true; screen('play'); newGame(); }
 // ---------- online: the arena (src/arena.js) says which game to show, this shows it. room = that game, like a room with agents
 let stash = null; // the game that lay on the table before
 function leaveOnline() { if (!online()) return; room = stash.room; game = stash.game; chess.reset(); for (const m of stash.moves) chess.move(m); stash = null; setMine('w'); noted = null; $('bout').hidden = true; }
@@ -661,7 +644,7 @@ function ceremony(list, { still, format } = {}) {
   if (!list) { podium.end(); $('podium').hidden = true; document.body.classList.remove('film'); return; } stopTurning(); honours = { list, format }; if (mascot !== cast[list[0].id + 'b'] || dressed !== list[0].id) sit(list[0].id); still ||= calm; document.body.classList.toggle('film', !still); podium.start(list.map(p => ({ ...p, color: tint(p.id) })), still); if (still) { $('podium').hidden = true; play('win'); }
 }
 $('podiumSkip').onclick = () => podium.skip(); addEventListener('keydown', e => { if (!podium.running || !['Escape', ' ', 'Enter'].includes(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); podium.skip(); }, true);
-const arena = createArena({ agentRoom: code => { if (lobby?.id.code !== code) return false; sel.duo = lobby.state.seats.w.kind === 'agent' ? lobby.state.seats.b.kind === 'bot' ? 'bot' : 'duel' : 'you'; sel.tool = 'browser'; menu('agents'); return true; }, you, person, rename: s => { you.name = s; keep(WHO, you); }, settings: tab => openSettings(tab), label: () => { if (online() && !$('end').hidden) $('rematch').textContent = arena.nextLabel(); }, podium: ceremony, el, avatar, tint, t, isEn, LOOK, RANK, modelOf, eloOf, tierOf, bodyFor: bodyOf, splitName, timeOf, nameTime: c => c.move ? `${c.move}${t(' dtk', ' s')}` : c.base ? plus(c) : '∞', stored, keep, play, calm, title, enter: enterOnline, says: serverSays, screen: () => { reset(); world.setDuel(false); world.setNear(true); seats[mine]?.show(false); $('bout').hidden = true; started = false; screen('arena'); }, resync: () => { if (!online() || ended) return; const r = room; reset(); room = r; replay(); sync(); started = true; next(null); }, here: () => document.body.dataset.screen, champion: f => { if (mascot !== cast[f + 'b']) swap(f); wait(1.2).then(() => mascot.set('cheer')); } });
+const arena = createArena({ spectate, agentRoom: code => { if (lobby?.id.code !== code) return false; sel.duo = lobby.state.seats.w.kind === 'agent' ? lobby.state.seats.b.kind === 'bot' ? 'bot' : 'duel' : 'you'; $('more').open = true; menu('agents'); return true; }, you, person, rename: s => { you.name = s; keep(WHO, you); }, settings: tab => openSettings(tab), label: () => { if (online() && !$('end').hidden) $('rematch').textContent = arena.nextLabel(); }, podium: ceremony, el, avatar, tint, t, isEn, LOOK, RANK, modelOf, eloOf, tierOf, bodyFor: bodyOf, splitName, timeOf, nameTime: c => c.move ? `${c.move}${t(' dtk', ' s')}` : c.base ? plus(c) : '∞', stored, keep, play, calm, title, enter: enterOnline, says: serverSays, screen: () => { reset(); world.setDuel(false); world.setNear(true); seats[mine]?.show(false); $('bout').hidden = true; started = false; screen('arena'); }, resync: () => { if (!online() || ended) return; const r = room; reset(); room = r; replay(); sync(); started = true; next(null); }, here: () => document.body.dataset.screen, champion: f => { if (mascot !== cast[f + 'b']) swap(f); wait(1.2).then(() => mascot.set('cheer')); } });
 function replay() { chess.reset(); for (const m of room.state.moves) chess.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }); } // the server has the moves
 
 // ---------- start

@@ -1,7 +1,7 @@
 // Tournaments for people, agents and mascots together. duel = one game, cup = knock-out, league = everybody against everybody.
 // The server owns the rules, the clocks and the schedule. Anybody with the code can watch; a token is needed to play and the key to run it.
 import { Chess } from 'chess.js';
-import { BOTS, Refused, clean, freeCode, holdCode, newCode, same, token } from './rooms.js';
+import { BOTS, NEXT, Refused, clean, freeCode, holdCode, newCode, same, token } from './rooms.js';
 import { botMove } from './bots.js';
 import { record } from './standings.js';
 import { TIMES, canWin, newClock, press, running, timeOf } from '../src/clock.js';
@@ -153,12 +153,12 @@ const gameOf = (a, p) => a.matches.find(m => m.state === 'live' && (m.w === p.id
 function result(a, p, m) { const g = m.games.at(-1), c = g.w === p.id ? 'w' : 'b'; return `${!g.top ? 'Draw' : g.top === c ? 'You won' : 'You lost'} against ${who(a, g[other(c)]).name} (${g.why}).`; }
 export function agentView({ a, p }) {
   const m = gameOf(a, p), base = { tournament: { format: a.format, players: a.players.length, clock: a.time === 'off' ? 'none' : a.time.replace('|', ' minutes + ') + (a.time.includes('|') ? ' seconds' : '') } }, was = lastOf(a, p);
-  if (!m) { if (was) p.told = `${was.id}.${was.games.length}`; const won = a.champion === p.id; return { status: a.state === 'over' ? 'tournament_over' : was ? 'match_over' : 'waiting_for_match', ...(was && { result: result(a, p, was) }), ...(a.state === 'over' && { champion: who(a, a.champion)?.name ?? null, you_are_champion: won }), next: a.state === 'over' ? 'Stop here.' : 'Call wait_for_turn again. It answers when your next game starts or the tournament ends.', ...base }; }
+  if (!m) { if (was) p.told = `${was.id}.${was.games.length}`; const won = a.champion === p.id; return { status: a.state === 'over' ? 'tournament_over' : was ? 'match_over' : 'waiting_for_match', ...(was && { result: result(a, p, was) }), ...(a.state === 'over' && { champion: who(a, a.champion)?.name ?? null, you_are_champion: won }), next: a.state === 'over' ? 'Stop here.' : NEXT.wait + ' It answers when your next game starts or the tournament ends.', ...base }; }
   const c = m.w === p.id ? 'w' : 'b', x = m.chess, h = m.sans, my = x.turn() === c, o = who(a, m[other(c)]), t = view(a).matches.find(v => v.id === m.id).clock;
-  return { status: my ? 'your_turn' : 'waiting_for_opponent', you_play: WORD[c], opponent: o.kind === 'person' ? `${o.name}, a person` : o.kind === 'bot' ? `${o.name}, a mascot (engine at about ${o.elo})` : `${o.name}, an agent`, ...(t && { seconds_left: { you: Math.floor(t[c]), opponent: Math.floor(t[other(c)]) } }), fen: x.fen(), moves_so_far: h.map((s, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + s).join(' ') || '(none)', last_move: h.at(-1) ?? null, opponent_said: m.says[h.length - 1] || null, in_check: x.inCheck(), board: x.ascii(), ...(my && { legal_moves: x.moves() }), ...base };
+  return { status: my ? 'your_turn' : 'waiting_for_opponent', next: my ? NEXT.turn : NEXT.wait, you_play: WORD[c], opponent: o.kind === 'person' ? `${o.name}, a person` : o.kind === 'bot' ? `${o.name}, a mascot (engine at about ${o.elo})` : `${o.name}, an agent`, ...(t && { seconds_left: { you: Math.floor(t[c]), opponent: Math.floor(t[other(c)]) } }), fen: x.fen(), moves_so_far: h.map((s, i) => (i % 2 ? '' : i / 2 + 1 + '. ') + s).join(' ') || '(none)', last_move: h.at(-1) ?? null, opponent_said: m.says[h.length - 1] || null, in_check: x.inCheck(), board: x.ascii(), ...(my && { legal_moves: x.moves() }), ...base };
 }
 export async function agentWait(s, seconds, signal) {
   const { a, p } = s, end = Date.now() + seconds * 1000, quiet = () => { const m = gameOf(a, p), was = lastOf(a, p); return m ? m.chess.turn() !== (m.w === p.id ? 'w' : 'b') : a.state !== 'over' && (!was || p.told === `${was.id}.${was.games.length}`); };
   while (arenas.has(a.code) && !signal?.aborted && Date.now() < end && quiet()) await sleep(a, end - Date.now(), signal); if (!arenas.has(a.code)) throw new Refused(410, 'The tournament was closed'); a.seen = Date.now(); return agentView(s);
 }
-export function agentMove(s, mv, say) { const { a, p } = s, m = gameOf(a, p); if (!m || m.chess.turn() !== (m.w === p.id ? 'w' : 'b')) throw new Refused(409, 'It is not your turn. Call wait_for_turn.'); const v = play(a, m, mv, say); return { played: v.san, ...agentView(s) }; }
+export function agentMove(s, mv, say) { const { a, p } = s, m = gameOf(a, p); if (!m || m.chess.turn() !== (m.w === p.id ? 'w' : 'b')) throw new Refused(409, 'It is not your turn, your last move counts. ' + NEXT.wait); const v = play(a, m, mv, say); return { played: v.san, ...agentView(s) }; }
