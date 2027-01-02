@@ -255,7 +255,7 @@ function tease(dt) { // the one who waits: while the player thinks, on the menus
 }
 let talkTimer = 0;
 function talk(s, c = 'b') { // c = whose words
-  clearTimeout(talkTimer); const e = $('talk'); e.textContent = s; e.hidden = !s; e.className = s && duel() ? c : ''; if (s) talkTimer = setTimeout(() => talk(''), duel() ? 14000 : room ? 7000 : 3200);
+  const n = ++talkTimer, e = $('talk'); e.textContent = s; e.hidden = !s; e.className = s && duel() ? c : ''; if (s) wait(duel() ? 20 : room ? 7 : 3.2).then(() => { if (n === talkTimer) talk(''); }); /* the clock of the game: a film is made slower than it plays */
 }
 const versus = createVersus(world, set.M, { thud: n => { play('knock'); if (n) play('boom'); world.kick(.5); }, whoosh: () => play('whoosh'), part: (p, moving) => { const e = $('faceoff'); e.dataset.part = p || ''; document.body.classList.toggle('versus', !!p && p !== 'both' || !!moving); } });
 const director = createDirector(world, seats, () => started && duel() && !toured && document.body.dataset.screen === 'play' && $('view').getAttribute('aria-pressed') !== 'true', versus);

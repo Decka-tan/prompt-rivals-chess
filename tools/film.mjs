@@ -27,5 +27,5 @@ try {
   const inputs = ['-i', join(dir, 'film.mp4'), '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', join(dir, 'fx.raw'), '-stream_loop', '-1', '-i', music, ...spoken.flatMap(v => ['-i', resolve(dirname(file), v[0])])];
   const voice = spoken.length ? `${spoken.map((v, k) => `[${k + 3}:a]aresample=48000,adelay=${Math.round(v[1] * 1000)}:all=1[v${k}];`).join('')}${spoken.map((_, k) => `[v${k}]`).join('')}amix=inputs=${spoken.length}:normalize=0,apad,atrim=0:${secs},asplit[say][key];[2:a]atrim=0:${secs},volume=.22[m];[m][key]sidechaincompress=threshold=.03:ratio=5:attack=40:release=500[bed];[say][bed]` : `[2:a]atrim=0:${secs},volume=.3[bed];[bed]`;
   await done(run('ffmpeg', ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', `${voice}[1:a]amix=inputs=${spoken.length ? 3 : 2}:normalize=0,alimiter=limit=.9,afade=t=out:st=${Math.max(0, secs - 2)}:d=2[a]`, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', secs, '-movflags', '+faststart', out], { stdio: ['ignore', 'ignore', 'inherit'] }));
-  console.log(`${out}: ${secs.toFixed(1)} s, ${spoken.length} lines spoken`); ws.close();
+  console.log(`${out}: ${secs.toFixed(1)} s, ${spoken.length} lines spoken, at ${spoken.map(v => v[1].toFixed(2)).join(' ')}`); ws.close();
 } finally { await quit(); }
