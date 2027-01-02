@@ -18,5 +18,5 @@ cat > vercel.json <<JSON
 }
 JSON
 $VERCEL link --yes --project "$PROJECT" >/dev/null
-printf %s "$FRONT_KEY" | $VERCEL env add FRONT_KEY production --force --sensitive >/dev/null
+printf %s "$FRONT_KEY" | $VERCEL env add FRONT_KEY --environment production --force --confirm-name FRONT_KEY --sensitive --yes >/dev/null
 $VERCEL deploy --prod --yes
