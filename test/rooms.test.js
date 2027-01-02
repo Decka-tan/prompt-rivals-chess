@@ -102,7 +102,7 @@ test('bad requests are refused', async () => {
   assert.match((await x.call('wait_for_turn', { seat: odd.seat + 'x', seconds: 0 })).error, /Wrong seat/); await x.c.close();
   assert.equal((await fetch(base + '/mcp')).status, 405);
   for (const path of ['/mcp', '/skills/arena.md']) for (const host of ['evil.example', `127.0.0.1.evil.example:${port}`, 'localhost.evil.example']) {
-    const status = await new Promise((r, j) => { const q = request({ port, host: '127.0.0.1', path, method: path === '/mcp' ? 'POST' : 'GET', headers: { host, 'content-type': 'application/json' } }, x => { x.resume(); r(x.statusCode); }); q.on('error', j); q.end('{}'); }); assert.equal(status, 403, host);
+    const status = await new Promise((r, j) => { const q = request({ port, host: '127.0.0.1', path, method: path === '/mcp' ? 'POST' : 'GET', headers: { host, 'content-type': 'application/json' } }, x => { x.resume(); r(x.statusCode); }); q.on('error', j); q.end(path === '/mcp' ? '{}' : undefined); /* a GET with a body of unknown length would spoil the connection for the next one */ }); assert.equal(status, 403, host);
   }
   let blocked = 0; for (let i = 0; i < 25; i++) if ((await post('/api/wait', { code: 'AAAAA' + 'BCDEF'[i % 5], key: 'x' })).status === 429) blocked++; assert.ok(blocked > 0, 'guessing codes is slowed down');
 });

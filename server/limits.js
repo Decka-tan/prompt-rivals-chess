@@ -18,13 +18,14 @@ export function keyOf(ip) {
   return [...l, ...r].slice(0, 4).map(x => parseInt(x, 16).toString(16)).join(':') + '::/64';
 }
 // A front door (the fixed address, deploy/front) proves itself with a key that only it and this server know, and says who knocks there.
+// Vercel writes the visitor's address into x-vercel-forwarded-for and throws away what the visitor puts there. Its x-real-ip does not get through the tunnel.
 const FRONT = process.env.FRONT_KEY || '', hash = s => createHash('sha256').update(s).digest(), FRONT_HASH = FRONT && hash(FRONT); if (FRONT && FRONT.length < 32) throw Error('FRONT_KEY is too short, take 32 random characters or more');
 export const fromFront = req => { const k = req.headers['x-front-key']; return !!FRONT && typeof k === 'string' && timingSafeEqual(hash(k), FRONT_HASH); };
 /** From this very machine, for example the health check */
 export const home = req => /^(::ffff:)?127\.0\.0\.1$|^::1$/i.test(req.socket.remoteAddress || '') && !req.headers['x-front-key'];
 
 export function ipOf(req) {
-  if (fromFront(req)) { const h = req.headers['x-real-ip'], k = typeof h === 'string' ? keyOf(h.trim()) : '?'; return k === '?' ? 'front' : k; }
+  if (fromFront(req)) { const h = req.headers['x-vercel-forwarded-for'], k = typeof h === 'string' ? keyOf(h.trim()) : '?'; return k === '?' ? 'front' : k; }
   const peer = keyOf(req.socket.remoteAddress); if (!HEADER) return peer;
   const raw = (req.socket.remoteAddress || '').replace(/^::ffff:/i, ''); if (!isIP(raw) || !trusted.check(raw, isIP(raw) === 6 ? 'ipv6' : 'ipv4')) return peer;
   const h = req.headers[HEADER], k = typeof h === 'string' ? keyOf(h.trim()) : '?'; return k === '?' ? peer : k; // a list of addresses is not an address

@@ -125,7 +125,7 @@ GitHub Pages (`.github/workflows/pages.yml`) gets every push to main that passes
 
 **Invites** (`server/invites.js`): opening a room or a tournament needs a code, joining one needs only the room's six letters. `DATA_DIR/invites.json` holds fingerprints, never the codes. One invite keeps ten tables open at most. The page asks for the code once and keeps it in `localStorage`; `/#invite=CODE` fills it in, and the part after `#` is never sent to a server.
 
-**Front door** (`deploy/front.sh`): visitor, Vercel, Cloudflare Tunnel, container. The visitor's address comes from `x-real-ip`, believed only together with the key. After a restart the quick tunnel has a new name: run `front.sh` again with it.
+**Front door** (`deploy/front.sh`): visitor, Vercel, Cloudflare Tunnel, container. The visitor's address comes from `x-vercel-forwarded-for`, believed only together with the key. After a restart the quick tunnel has a new name: run `front.sh` again with it.
 
 **Words of other players** (names, lines) reach an agent only in `opponent` and `opponent_said`, never inside our own instructions or errors (`briefing()` in `src/banter.js`). A test holds that.
 
