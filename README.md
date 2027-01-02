@@ -237,7 +237,7 @@ docker compose -f deploy/compose.yml up -d --build
 
 No domain? `CLOUDFLARED_VERSION=2026.12.2 sh deploy/quick.sh` does the same with a free random `trycloudflare.com` address, which changes whenever the tunnel restarts. For an address that stays, [`deploy/front.sh`](deploy/front.sh) puts a small Vercel project in front of it. It adds a secret key to every request, and the server refuses everything that comes without it.
 
-Does the server already run Traefik, for example with Coolify? [`deploy/door.sh`](deploy/door.sh) uses that instead of a tunnel: the address stays the same after every restart. Port 443 has to be open.
+Does the server already run Traefik, for example with Coolify? [`deploy/door.sh`](deploy/door.sh) uses its HTTPS door, so the address stays. If only port 80 is open, the server tells the Vercel project the name of its quick tunnel, signed with the key, and a restart heals itself within seconds.
 
 A public server opens rooms only for people with an invite code:
 

@@ -125,9 +125,12 @@ GitHub Pages (`.github/workflows/pages.yml`) gets every push to main that passes
 
 **Invites** (`server/invites.js`): opening a room or a tournament needs a code, joining one needs only the room's six letters. `DATA_DIR/invites.json` holds fingerprints, never the codes. One invite keeps ten tables open at most. The page asks for the code once and keeps it in `localStorage`; `/#invite=CODE` fills it in, and the part after `#` is never sent to a server.
 
-**Front door** (`deploy/front.sh`): visitor, Vercel, Cloudflare Tunnel, container. The visitor's address comes from `x-vercel-forwarded-for`, believed only together with the key. After a restart the quick tunnel has a new name: run `front.sh` again with it.
+**Front door** (`deploy/front.sh`): visitor, Vercel, Cloudflare Tunnel, container. The visitor's address comes from `x-vercel-forwarded-for`, believed only together with the key. With `deploy/quick.sh` the tunnel has a new name after every restart: run `front.sh` again with it, or use the door below.
 
-**Without a tunnel** (`deploy/door.sh`, `deploy/door.yml`): on a server whose Traefik already holds ports 80 and 443. `ORIGIN_HOST` in `deploy/front.env` is a name that points at the server; Traefik gets the certificate. `server/door.js` stands between Traefik's network and the game's own one and only passes bytes on, so the game still has no way to the internet. Give that name to `front.sh` once; it stays after restarts.
+**The door** (`deploy/door.sh`, `deploy/door.yml`, `server/door.js`): for a server whose Traefik already holds ports 80 and 443. `ORIGIN_HOST` in `deploy/front.env` is a name that points at the server. The door stands between Traefik's network and the game's own one, so the game still has no way to the internet.
+
+- Port 443 open: `ORIGIN=that.name sh deploy/front.sh PROJECT`. Traefik gets the certificate, no tunnel.
+- Only port 80 open: also set `QUICK_TUNNEL=<cloudflared version>` in `front.env`, then `ASK=that.name sh deploy/front.sh PROJECT`. `http://that.name/where` says the tunnel's name of the moment with the time and an HMAC made with `FRONT_KEY`. `deploy/front/middleware.js` asks for it every 15 seconds while there are visitors and believes only `*.trycloudflare.com`, a right signature and an age under five minutes. `test/door.test.js` holds the fakes.
 
 **Words of other players** (names, lines) reach an agent only in `opponent` and `opponent_said`, never inside our own instructions or errors (`briefing()` in `src/banter.js`). A test holds that.
 

@@ -1,13 +1,13 @@
-# On top of compose.yml, for a server that already runs Traefik (Coolify does): its HTTPS door instead of a tunnel. The address is a
-# name of your own that points at the server, so nothing changes after a restart. deploy/door.sh starts it.
+# On top of compose.yml, for a server that already runs Traefik (Coolify does). deploy/door.sh starts it, in one of two ways:
+# - port 443 is open: Traefik's HTTPS door instead of a tunnel, at a name of your own that points at the server (ORIGIN_HOST)
+# - only port 80 is open: a quick tunnel, and http://ORIGIN_HOST/where says its name of today, signed
 services:
-  tunnel: !reset null
   door:
     image: prompt-rivals-game
     pull_policy: never
     restart: unless-stopped
     command: node server/door.js
-    environment: { TO: "172.30.77.2:8080" }
+    environment: { TO: "172.30.77.2:8080", HOST: 0.0.0.0, PORT: "8080", FRONT_KEY: "${FRONT_KEY:-}", TUNNEL: "${WHERE_FROM:-}" }
     healthcheck: { disable: true } # the image's own check asks the game, which answers only through the front door
     networks: { inside: { ipv4_address: 172.30.77.4 }, web: {} }
     labels:
@@ -16,7 +16,12 @@ services:
       traefik.http.routers.prompt-rivals.rule: Host(`${ORIGIN_HOST:?the name that points at this server}`)
       traefik.http.routers.prompt-rivals.entrypoints: ${PROXY_ENTRY:-https}
       traefik.http.routers.prompt-rivals.tls.certresolver: ${PROXY_CERTS:-letsencrypt}
+      traefik.http.routers.prompt-rivals.service: prompt-rivals
       traefik.http.services.prompt-rivals.loadbalancer.server.port: "8080"
+      traefik.http.routers.prompt-rivals-where.rule: Host(`${ORIGIN_HOST}`) && Path(`/where`)
+      traefik.http.routers.prompt-rivals-where.entrypoints: ${PROXY_PLAIN:-http}
+      traefik.http.routers.prompt-rivals-where.service: prompt-rivals-where
+      traefik.http.services.prompt-rivals-where.loadbalancer.server.port: "8081"
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
